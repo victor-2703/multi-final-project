@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Euler's Method · Animated Solutions</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/p5@1.9.0/lib/p5.min.js"></script>
+<style>
+  :root {
+    --bg: #0e1116;
+    --ink: #e8e6df;
+    --soft: #7a8794;
+    --gold: #ffd166;
+    --rose: #ff7eb6;
+    --blue: #6aa9ff;
+    --pill: #15181d;
+    --pill-border: #23272d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--ink);
+    font-family: Georgia, "Source Serif Pro", serif;
+    overflow: hidden;
+  }
+  #app { display: grid; grid-template-rows: auto auto 1fr auto auto; height: 100%; }
+  #app > header { grid-row: 1; }
+  #app > #customForm { grid-row: 2; }
+  #app > #scene-wrap { grid-row: 3; }
+  #app > #caption { grid-row: 4; }
+  #app > footer { grid-row: 5; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 24px; border-bottom: 1px solid var(--pill-border);
+    flex-wrap: wrap; gap: 10px;
+  }
+  header h1 { margin: 0; font-size: 17px; font-weight: normal; color: #ddd; letter-spacing: 0.3px; }
+  header h1 b { color: var(--gold); }
+  .home-link {
+    color: var(--soft); text-decoration: none; font-size: 13px;
+    border: 1px solid var(--pill-border); border-radius: 14px;
+    padding: 5px 12px; transition: all 0.15s; white-space: nowrap;
+  }
+  .home-link:hover { color: var(--gold); border-color: var(--gold); }
+  .header-left { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; }
+  .presets button {
+    background: var(--pill); color: var(--soft);
+    border: 1px solid var(--pill-border); padding: 7px 14px;
+    border-radius: 18px; font-family: inherit; font-size: 13px;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .presets button:hover { color: #fff; border-color: var(--gold); }
+  .presets button.active { color: var(--bg); background: var(--gold); border-color: var(--gold); font-weight: bold; }
+  .presets .tag {
+    font-size: 10px; opacity: 0.7; letter-spacing: 0.4px;
+  }
+
+  /* Custom form */
+  #customForm {
+    display: none; gap: 10px; flex-wrap: wrap; align-items: center;
+    padding: 10px 24px; border-bottom: 1px solid var(--pill-border);
+    background: rgba(255, 209, 102, 0.05); font-size: 13px;
+  }
+  #customForm.shown { display: flex; }
+  #customForm label { color: var(--soft); }
+  #customForm input[type=text] {
+    background: var(--pill); color: var(--ink);
+    border: 1px solid var(--pill-border); border-radius: 8px;
+    padding: 6px 10px; font-family: "Courier New", monospace; font-size: 13px;
+    outline: none; width: 150px;
+  }
+  #customForm input[type=text].small { width: 64px; }
+  #customForm input[type=text]:focus { border-color: var(--gold); }
+  #customForm select {
+    background: var(--pill); color: var(--ink);
+    border: 1px solid var(--pill-border); border-radius: 8px;
+    padding: 6px 8px; font-family: inherit; font-size: 12px;
+    outline: none; cursor: pointer;
+  }
+  #customForm button {
+    background: var(--gold); color: var(--bg); border: none;
+    padding: 6px 14px; border-radius: 14px; cursor: pointer;
+    font-family: inherit; font-weight: bold; font-size: 13px;
+  }
+  #customError { color: #ff6f6f; font-size: 12px; font-style: italic; flex-basis: 100%; }
+  #customHelp { color: var(--soft); font-size: 11px; font-style: italic; flex-basis: 100%; }
+  #customHelp b { color: var(--ink); font-weight: normal; font-family: "Courier New", monospace; }
+
+  /* Scene */
+  #scene-wrap {
+    position: relative; overflow: hidden;
+    display: flex; justify-content: center; align-items: stretch;
+  }
+  #scene-flex { display: flex; flex-direction: row; width: 100%; min-height: 0; }
+  #canvas-container {
+    position: relative; flex: 1 1 auto; min-width: 0;
+    display: flex; justify-content: center; align-items: center;
+  }
+  canvas { display: block; }
+
+  /* Math side panel */
+  #math-panel {
+    width: 360px; flex: 0 0 360px;
+    padding: 18px 18px 18px 14px;
+    border-left: 1px solid var(--pill-border);
+    background: rgba(14, 17, 22, 0.5);
+    overflow-y: auto;
+  }
+  .question-block {
+    background: rgba(255, 209, 102, 0.07);
+    border: 1px solid rgba(255, 209, 102, 0.25);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+    font-size: 13px; line-height: 1.45; color: var(--ink);
+  }
+  .question-block b { color: var(--gold); font-weight: bold; }
+  .math-block {
+    background: var(--pill);
+    border: 1px solid var(--pill-border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 10px;
+    opacity: 0.4;
+    transition: opacity 0.4s, border-color 0.4s, box-shadow 0.4s;
+  }
+  .math-block.active {
+    opacity: 1;
+    border-color: var(--gold);
+    box-shadow: 0 0 0 1px rgba(255, 209, 102, 0.20);
+  }
+  .math-block.done { opacity: 0.8; }
+  .math-block .ml-label {
+    font-size: 10.5px; color: var(--soft); text-transform: uppercase;
+    letter-spacing: 0.8px; margin-bottom: 5px;
+  }
+  .math-block .ml-content { font-size: 13.5px; color: var(--ink); }
+  .math-block .ml-content .katex { font-size: 1.0em; }
+  .math-block .ml-content .katex-display { margin: 6px 0; }
+
+  .live-area {
+    background: var(--pill);
+    border: 1px solid var(--pill-border);
+    border-radius: 10px; padding: 12px 16px;
+    margin-bottom: 10px;
+    display: flex; align-items: baseline; justify-content: space-between;
+    transition: border-color 0.4s;
+  }
+  .live-area.active { border-color: var(--rose); }
+  .live-area .la-label { font-size: 12px; color: var(--soft); }
+  .live-area .la-value {
+    font-family: "Courier New", monospace; font-size: 17px;
+    color: var(--gold); font-weight: bold;
+  }
+
+  /* Caption */
+  #caption {
+    padding: 12px 24px; background: rgba(255, 209, 102, 0.05);
+    border-top: 1px solid var(--pill-border);
+    border-bottom: 1px solid var(--pill-border);
+    text-align: center; font-style: italic; color: #ddd;
+    min-height: 44px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #caption b { color: var(--gold); font-style: normal; font-weight: bold; }
+
+  /* Footer / controls */
+  footer {
+    padding: 12px 24px; display: grid;
+    grid-template-columns: auto auto 1fr auto auto; gap: 16px;
+    align-items: center;
+  }
+  .steps-control { display: flex; align-items: center; gap: 10px; min-width: 230px; }
+  .steps-control .sc-label {
+    font-size: 12px; color: var(--soft); white-space: nowrap;
+  }
+  .steps-control .sc-value {
+    font-family: "Courier New", monospace; font-size: 12.5px;
+    color: var(--gold); white-space: nowrap;
+  }
+  .steps-control input[type=range] { width: 130px; }
+  button.action {
+    background: var(--gold); color: var(--bg); border: none;
+    padding: 8px 18px; border-radius: 18px;
+    font-family: inherit; font-size: 13px; font-weight: bold;
+    cursor: pointer; transition: transform 0.1s, background 0.15s;
+  }
+  button.action:hover { background: #ffe199; transform: translateY(-1px); }
+  button.action.ghost {
+    background: transparent; color: var(--soft);
+    border: 1px solid var(--pill-border);
+  }
+  button.action.ghost:hover { color: var(--ink); border-color: var(--gold); }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 4px; background: #23272d;
+    border-radius: 2px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--gold); cursor: pointer; border: 2px solid var(--bg);
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--gold); cursor: pointer; border: 2px solid var(--bg);
+  }
+  .speed-select {
+    background: var(--pill); color: var(--ink);
+    border: 1px solid var(--pill-border); border-radius: 14px;
+    padding: 6px 10px; font-family: inherit; font-size: 12px;
+    cursor: pointer; outline: none;
+  }
+
+  @media (max-width: 940px) {
+    #scene-flex { flex-direction: column; }
+    #math-panel { width: 100%; flex: 0 0 auto; border-left: none; border-top: 1px solid var(--pill-border); max-height: 40vh; }
+    footer { grid-template-columns: auto 1fr auto; }
+    .steps-control { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="header-left">
+      <a href="index.html" class="home-link">← overview</a>
+      <h1><b>Euler's Method</b> · stepping along a slope</h1>
+    </div>
+    <div class="presets">
+      <button data-preset="bc" class="active">BC · dy/dx = x + y</button>
+      <button data-preset="exp">eˣ growth</button>
+      <button data-preset="logistic">logistic</button>
+      <button data-preset="cooling">cooling coffee</button>
+      <button data-preset="rotation"><span class="tag">MV ·</span>&nbsp;rotation field</button>
+      <button data-preset="spiral"><span class="tag">MV ·</span>&nbsp;spiral sink</button>
+      <button data-preset="custom">✏️ custom</button>
+    </div>
+  </header>
+
+  <div id="customForm">
+    <label>type</label>
+    <select id="customMode">
+      <option value="slope" selected>dy/dx = f(x, y)  ·  AP Calculus BC</option>
+      <option value="system">system dx/dt, dy/dt  ·  Multivariable</option>
+    </select>
+    <span id="slopeFields" style="display: contents;">
+      <label>dy/dx =</label>
+      <input id="customF" type="text" value="x + y" placeholder="e.g. x - y">
+    </span>
+    <span id="systemFields" style="display: none;">
+      <label>dx/dt =</label>
+      <input id="customP" type="text" value="-y" placeholder="e.g. -y">
+      <label>dy/dt =</label>
+      <input id="customQ" type="text" value="x" placeholder="e.g. x">
+    </span>
+    <label>start (</label>
+    <input id="customX0" type="text" class="small" value="0">
+    <label>,</label>
+    <input id="customY0" type="text" class="small" value="1">
+    <label>)</label>
+    <label id="rangeLabel">x ∈ [</label>
+    <input id="customA" type="text" class="small" value="0">
+    <label>,</label>
+    <input id="customB" type="text" class="small" value="1">
+    <label>]</label>
+    <button id="customApply">apply</button>
+    <span id="customError"></span>
+    <span id="customHelp">use <b>x</b>, <b>y</b> (and <b>t</b> for systems) &nbsp;·&nbsp; functions: sin, cos, tan, sqrt, log, exp, abs &nbsp;·&nbsp; constants: pi, e &nbsp;·&nbsp; ^ for power</span>
+  </div>
+
+  <div id="scene-wrap">
+    <div id="scene-flex">
+      <div id="canvas-container"></div>
+      <aside id="math-panel">
+        <div class="question-block" id="qBlock">Loading…</div>
+        <div class="math-block" data-step="recur">
+          <div class="ml-label">Step 1 — the rule</div>
+          <div class="ml-content" id="m1"></div>
+        </div>
+        <div class="math-block" data-step="first">
+          <div class="ml-label">Step 2 — one step, with numbers</div>
+          <div class="ml-content" id="m2"></div>
+        </div>
+        <div class="math-block" data-step="repeat">
+          <div class="ml-label">Step 3 — repeat across the interval</div>
+          <div class="ml-content" id="m3"></div>
+        </div>
+        <div class="live-area" id="liveArea">
+          <span class="la-label" id="liveLabel">Euler estimate</span>
+          <span class="la-value" id="liveVal">—</span>
+        </div>
+        <div class="math-block" data-step="answer">
+          <div class="ml-label">Step 4 — how close did we get?</div>
+          <div class="ml-content" id="m4"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div id="caption">Loading…</div>
+
+  <footer>
+    <button class="action" id="btnPlay">▶ play</button>
+    <div class="steps-control">
+      <span class="sc-label">Euler steps</span>
+      <input type="range" id="stepsSlider" min="2" max="60" value="4">
+      <span class="sc-value" id="stepsVal">N = 4</span>
+    </div>
+    <input type="range" id="scrubber" min="0" max="1000" value="0">
+    <select class="speed-select" id="speedSel">
+      <option value="0.5">½×</option>
+      <option value="1" selected>1×</option>
+      <option value="1.5">1½×</option>
+      <option value="2">2×</option>
+    </select>
+    <button class="action ghost" id="btnRestart">↺ restart</button>
+  </footer>
+</div>
+
+<script>
+// =============================================================================
+// MATH HELPERS
+// =============================================================================
+const PI = Math.PI;
+
+// Compile a kid-friendly expression in x, y (and optionally t) to a JS
+// function. Same philosophy as contour.html's compileF / polar.html's
+// compileExpression: lowercase, ^ → **, implicit multiplication, then
+// resolve bare pi/e to the uppercase Math constants `with (Math)` exposes.
+function compileXY(raw, vars = ['x', 'y']) {
+  if (!raw || !String(raw).trim()) throw new Error('expression is empty');
+  let s = String(raw).trim().toLowerCase();
+  s = s.replace(/π/g, 'pi').replace(/\^/g, '**');
+  // implicit multiplication: 2x → 2*x, 3sin(x) → 3*sin(x), (x+1)(y-1) → (x+1)*(y-1)
+  s = s.replace(/(\d)(?!\s*e[\d+\-])([a-zA-Z(])/g, '$1*$2');
+  s = s.replace(/(\))(\s*[\da-zA-Z(])/g, '$1*$2');
+  s = s.replace(/\bpi\b/g, 'PI').replace(/\be\b/g, 'E');
+  if (/[=;]/.test(s)) throw new Error('use a single expression — no = or ;');
+  let fn;
+  try { fn = new Function(...vars, `with (Math) { return (${s}); }`); }
+  catch (e) { throw new Error('syntax error — check parentheses and operators'); }
+  // probe a few points
+  const probes = vars.length === 3
+    ? [[0.5, 0.5, 0.1], [-0.5, 1, 0.3], [1, -1, 0.7]]
+    : [[0.5, 0.5], [-0.5, 1], [1, -1]];
+  for (const args of probes) {
+    const v = fn(...args);
+    if (typeof v !== 'number' || !isFinite(v)) {
+      throw new Error('gives a non-number at a test point');
+    }
+  }
+  return fn;
+}
+
+// Parse a constant like "pi/2" or "-1" into a number.
+function compileConst(raw) {
+  const fn = compileXY(String(raw), ['x', 'y']);
+  const v = fn(0, 0);
+  if (!isFinite(v)) throw new Error('not a finite number');
+  return v;
+}
+
+// --- True solutions (the "real answer" the approximation chases) -------------
+// Classic Runge–Kutta (RK4) with a fine step, used purely to draw the smooth
+// reference curve. General enough to work for any custom field, so we never
+// need a closed form.
+
+// dy/dx = f(x, y) from (x0, y0) to xEnd. Returns dense [{x, y}, …].
+function trueSlope(f, x0, y0, xEnd, n = 2400) {
+  const pts = [{ x: x0, y: y0 }];
+  const h = (xEnd - x0) / n;
+  let x = x0, y = y0;
+  for (let i = 0; i < n; i++) {
+    const k1 = f(x, y);
+    const k2 = f(x + h / 2, y + h / 2 * k1);
+    const k3 = f(x + h / 2, y + h / 2 * k2);
+    const k4 = f(x + h, y + h * k3);
+    y += h / 6 * (k1 + 2 * k2 + 2 * k3 + k4);
+    x += h;
+    pts.push({ x, y });
+  }
+  return pts;
+}
+
+// System x'(t)=P, y'(t)=Q from (x0,y0) over t∈[0, T]. Returns dense [{x,y}, …].
+function trueSystem(P, Q, x0, y0, T, n = 2400) {
+  const pts = [{ x: x0, y: y0 }];
+  const h = T / n;
+  let x = x0, y = y0;
+  for (let i = 0; i < n; i++) {
+    const k1x = P(x, y),                 k1y = Q(x, y);
+    const k2x = P(x + h/2*k1x, y + h/2*k1y), k2y = Q(x + h/2*k1x, y + h/2*k1y);
+    const k3x = P(x + h/2*k2x, y + h/2*k2y), k3y = Q(x + h/2*k2x, y + h/2*k2y);
+    const k4x = P(x + h*k3x, y + h*k3y),  k4y = Q(x + h*k3x, y + h*k3y);
+    x += h / 6 * (k1x + 2 * k2x + 2 * k3x + k4x);
+    y += h / 6 * (k1y + 2 * k2y + 2 * k3y + k4y);
+    pts.push({ x, y });
+  }
+  return pts;
+}
+
+// --- Euler's method (the thing we are actually teaching) --------------------
+// Each node carries the slope used to leave it, so the tutorial can draw the
+// rise/run triangle of any step.
+function eulerSlope(f, x0, y0, h, N) {
+  const nodes = [{ x: x0, y: y0, m: f(x0, y0) }];
+  let x = x0, y = y0;
+  for (let i = 0; i < N; i++) {
+    const m = f(x, y);
+    y = y + h * m;
+    x = x + h;
+    nodes.push({ x, y, m: f(x, y) });
+  }
+  return nodes;
+}
+function eulerSystem(P, Q, x0, y0, h, N) {
+  const nodes = [{ x: x0, y: y0, vx: P(x0, y0), vy: Q(x0, y0) }];
+  let x = x0, y = y0;
+  for (let i = 0; i < N; i++) {
+    const vx = P(x, y), vy = Q(x, y);
+    x = x + h * vx;
+    y = y + h * vy;
+    nodes.push({ x, y, vx: P(x, y), vy: Q(x, y) });
+  }
+  return nodes;
+}
+
+// Bounding box across any number of point arrays, plus the start.
+function bboxOfPoints(arrays, pad = 0.22) {
+  let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+  for (const arr of arrays) {
+    for (const p of arr) {
+      if (!isFinite(p.x) || !isFinite(p.y)) continue;
+      if (p.x < xMin) xMin = p.x; if (p.x > xMax) xMax = p.x;
+      if (p.y < yMin) yMin = p.y; if (p.y > yMax) yMax = p.y;
+    }
+  }
+  if (!isFinite(xMin)) { xMin = -1; xMax = 1; yMin = -1; yMax = 1; }
+  let dx = xMax - xMin, dy = yMax - yMin;
+  if (dx < 1e-6) dx = 1; if (dy < 1e-6) dy = 1;
+  return {
+    xMin: xMin - dx * pad, xMax: xMax + dx * pad,
+    yMin: yMin - dy * pad, yMax: yMax + dy * pad,
+  };
+}
+
+// Friendly number — fixed notation in the range students actually see here.
+function num(v, d = 3) {
+  if (!isFinite(v)) return '—';
+  const r = +v.toFixed(d);
+  return Object.is(r, -0) ? '0' : String(r);
+}
+
+// =============================================================================
+// PRESETS
+//   mode 'slope'  → dy/dx = f(x, y)              (AP Calculus BC)
+//   mode 'system' → dx/dt = P, dy/dt = Q         (Multivariable / vector field)
+// =============================================================================
+const PRESETS = {
+  'bc': {
+    label: 'BC · dy/dx = x + y',
+    mode: 'slope',
+    question: '<b>AP Calculus BC.</b> The slope at every point is <b>dy/dx = x + y</b>, and the curve passes through <b>(0, 1)</b>. Use Euler\'s method to estimate <b>y(1)</b>. (The exact answer is y = 2eˣ − x − 1.)',
+    f: (x, y) => x + y, fLatex: 'x + y',
+    x0: 0, y0: 1, a: 0, b: 1, defaultN: 4,
+  },
+  'exp': {
+    label: 'eˣ growth',
+    mode: 'slope',
+    question: '<b>The function that is its own slope.</b> <b>dy/dx = y</b> through <b>(0, 1)</b> is exactly y = eˣ. Watch Euler\'s straight steps fall <em>below</em> the curve — it always under-shoots when the curve bends upward.',
+    f: (x, y) => y, fLatex: 'y',
+    x0: 0, y0: 1, a: 0, b: 2, defaultN: 6,
+  },
+  'logistic': {
+    label: 'logistic growth',
+    mode: 'slope',
+    question: '<b>Population with a ceiling.</b> <b>dy/dx = y(1 − y)</b> through <b>(0, 0.1)</b>. Growth is fast in the middle, then flattens toward y = 1. Euler tracks the S-curve.',
+    f: (x, y) => y * (1 - y), fLatex: 'y(1 - y)',
+    x0: 0, y0: 0.1, a: 0, b: 8, defaultN: 8,
+  },
+  'cooling': {
+    label: 'cooling coffee',
+    mode: 'slope',
+    question: '<b>Newton\'s law of cooling.</b> A 90° coffee in a 20° room: <b>dy/dx = −0.4 (y − 20)</b> through <b>(0, 90)</b>. Estimate the temperature after 8 minutes.',
+    f: (x, y) => -0.4 * (y - 20), fLatex: '-0.4\\,(y - 20)',
+    x0: 0, y0: 90, a: 0, b: 8, defaultN: 6,
+  },
+  'rotation': {
+    label: 'rotation field',
+    mode: 'system',
+    question: '<b>Multivariable — a vector field.</b> The velocity at (x, y) is <b>⟨−y, x⟩</b>, which spins points in a circle. Euler\'s straight steps can\'t stay on the circle — watch the path <b>spiral outward</b>. This is why step size matters.',
+    P: (x, y) => -y, Q: (x, y) => x, Platex: '-y', Qlatex: 'x',
+    x0: 1, y0: 0, a: 0, b: 2 * PI, defaultN: 12,
+  },
+  'spiral': {
+    label: 'spiral sink',
+    mode: 'system',
+    question: '<b>Multivariable — a draining vortex.</b> Velocity <b>⟨−y − 0.3x, x − 0.3y⟩</b> pulls every trajectory inward to the origin. Euler traces the spiral toward the center.',
+    P: (x, y) => -y - 0.3 * x, Q: (x, y) => x - 0.3 * y,
+    Platex: '-y - 0.3x', Qlatex: 'x - 0.3y',
+    x0: 1.4, y0: 0, a: 0, b: 4 * PI, defaultN: 24,
+  },
+  'custom': {
+    label: 'custom',
+    mode: 'slope',
+    question: 'Your own problem. Edit the form above.',
+    f: (x, y) => x + y, fLatex: 'x + y',
+    x0: 0, y0: 1, a: 0, b: 1, defaultN: 4,
+  },
+};
+
+let activePresetKey = 'bc';
+let stepsN = PRESETS.bc.defaultN;
+let computed = null;
+
+// =============================================================================
+// CHAPTERS — t ∈ [0, 1]
+// =============================================================================
+const CH = {
+  intro:  { a: 0.00, b: 0.05 },
+  field:  { a: 0.05, b: 0.22 },
+  first:  { a: 0.22, b: 0.42 },
+  steps:  { a: 0.42, b: 0.82 },
+  error:  { a: 0.82, b: 0.92 },
+  answer: { a: 0.92, b: 1.00 },
+};
+function within(c) { return t >= c.a && t <= c.b; }
+function progress(c) { return Math.max(0, Math.min(1, (t - c.a) / (c.b - c.a))); }
+function past(c) { return t > c.b; }
+const easeInOut = (x) => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+
+// =============================================================================
+// COLORS
+//   gold = the true curve (the real answer)
+//   blue = the Euler path (our straight-line approximation)
+//   rose = the error / the gap between them
+// =============================================================================
+const C = {
+  bg: '#0e1116', ink: '#e8e6df', soft: '#7a8794',
+  gold: '#ffd166', blue: '#6aa9ff', rose: '#ff7eb6',
+  field: 'rgba(122, 135, 148, 0.55)',
+  grid: '#1a1d22', axis: '#3a414a',
+};
+
+// =============================================================================
+// STATE
+// =============================================================================
+let t = 0;
+let playing = false;
+let speed = 1;
+let lastTime = 0;
+let p5Canvas = null;
+let W = 600, H = 600;
+let VIEW = { xMin: -1, xMax: 1, yMin: -1, yMax: 1 };
+const TOTAL_SECONDS = 24;
+
+// =============================================================================
+// SETUP
+// =============================================================================
+function setup() {
+  resizeCanvasToContainer();
+  p5Canvas = createCanvas(W, H);
+  p5Canvas.parent('canvas-container');
+  pixelDensity(window.devicePixelRatio || 1);
+  textFont('Georgia');
+  hookControls();
+  setActivePreset(activePresetKey);
+  lastTime = millis();
+  setTimeout(() => startPlaying(), 250);
+}
+function resizeCanvasToContainer() {
+  const cont = document.getElementById('canvas-container');
+  if (!cont) return;
+  const r = cont.getBoundingClientRect();
+  W = Math.max(360, Math.floor(r.width) - 12);
+  H = Math.max(360, Math.floor(r.height) - 12);
+  if (typeof resizeCanvas === 'function' && p5Canvas) resizeCanvas(W, H);
+}
+window.addEventListener('resize', () => resizeCanvasToContainer());
+
+function startPlaying() {
+  playing = true;
+  document.getElementById('btnPlay').textContent = '⏸ pause';
+  lastTime = millis();
+}
+function stopPlaying() {
+  playing = false;
+  document.getElementById('btnPlay').textContent = '▶ play';
+}
+
+function hookControls() {
+  document.getElementById('btnPlay').onclick = () => {
+    if (t >= 1) t = 0;
+    playing ? stopPlaying() : startPlaying();
+  };
+  document.getElementById('btnRestart').onclick = () => { t = 0; startPlaying(); };
+  document.getElementById('scrubber').oninput = (e) => {
+    t = +e.target.value / 1000;
+    stopPlaying();
+  };
+  document.getElementById('speedSel').onchange = (e) => { speed = +e.target.value; };
+  document.getElementById('stepsSlider').oninput = (e) => {
+    stepsN = +e.target.value;
+    // Recompute the path for the new step count, but DON'T jump the
+    // animation — the chapter progress decides how much is revealed, so
+    // the picture just gets finer/coarser in place.
+    recomputeActive(false);
+  };
+  document.querySelectorAll('.presets button').forEach(b => {
+    b.onclick = () => setActivePreset(b.dataset.preset);
+  });
+  document.getElementById('customApply').onclick = applyCustom;
+  document.getElementById('customMode').addEventListener('change', syncCustomModeUI);
+  ['customF', 'customP', 'customQ', 'customX0', 'customY0', 'customA', 'customB'].forEach(id => {
+    document.getElementById(id).addEventListener('keydown', e => {
+      if (e.key === 'Enter') applyCustom();
+    });
+  });
+  syncCustomModeUI();
+}
+
+function syncCustomModeUI() {
+  const mode = document.getElementById('customMode').value;
+  const slope = mode === 'slope';
+  document.getElementById('slopeFields').style.display = slope ? 'contents' : 'none';
+  document.getElementById('systemFields').style.display = slope ? 'none' : 'contents';
+  document.getElementById('rangeLabel').textContent = slope ? 'x ∈ [' : 't ∈ [';
+}
+
+function setActivePreset(key) {
+  if (!PRESETS[key]) return;
+  activePresetKey = key;
+  document.querySelectorAll('.presets button').forEach(b => {
+    b.classList.toggle('active', b.dataset.preset === key);
+  });
+  document.getElementById('customForm').classList.toggle('shown', key === 'custom');
+  stepsN = PRESETS[key].defaultN;
+  const sl = document.getElementById('stepsSlider');
+  sl.value = stepsN;
+  recomputeActive(true);
+  t = 0;
+  startPlaying();
+}
+
+function recomputeActive(refitView) {
+  const p = PRESETS[activePresetKey];
+  const span = p.b - p.a;
+  const h = span / stepsN;
+
+  let truePts, eulerNodes, endTrue, endEuler, errVal;
+  if (p.mode === 'slope') {
+    truePts = trueSlope(p.f, p.x0, p.y0, p.b);
+    eulerNodes = eulerSlope(p.f, p.x0, p.y0, h, stepsN);
+    endTrue = truePts[truePts.length - 1];
+    endEuler = eulerNodes[eulerNodes.length - 1];
+    errVal = Math.abs(endEuler.y - endTrue.y);
+  } else {
+    truePts = trueSystem(p.P, p.Q, p.x0, p.y0, p.b - p.a);
+    eulerNodes = eulerSystem(p.P, p.Q, p.x0, p.y0, h, stepsN);
+    endTrue = truePts[truePts.length - 1];
+    endEuler = eulerNodes[eulerNodes.length - 1];
+    errVal = Math.hypot(endEuler.x - endTrue.x, endEuler.y - endTrue.y);
+  }
+
+  if (refitView || !computed) {
+    VIEW = bboxOfPoints([truePts, eulerNodes]);
+  }
+
+  computed = { p, h, span, truePts, eulerNodes, endTrue, endEuler, errVal };
+
+  document.getElementById('stepsVal').textContent = `N = ${stepsN}`;
+  renderMathForPreset(p, computed);
+  updateLiveReadout();
+}
+
+// =============================================================================
+// MATH PANEL RENDERING
+// =============================================================================
+function K(el, latex, displayMode = false) {
+  if (!window.katex) { el.textContent = latex; return; }
+  try { katex.render(latex, el, { displayMode, throwOnError: false }); }
+  catch (e) { el.textContent = latex; }
+}
+
+function renderMathForPreset(p, comp) {
+  document.getElementById('qBlock').innerHTML = p.question;
+  const hL = num(comp.h, 4);
+
+  if (p.mode === 'slope') {
+    // Step 1 — the recurrence
+    K(document.getElementById('m1'), `\\begin{aligned}
+        x_{n+1} &= x_n + h \\\\[2pt]
+        y_{n+1} &= y_n + h\\cdot f(x_n, y_n)
+      \\end{aligned}\\quad f = ${p.fLatex}`, true);
+    // Step 2 — first step with real numbers
+    const n0 = comp.eulerNodes[0], n1 = comp.eulerNodes[1];
+    K(document.getElementById('m2'), `\\begin{aligned}
+        \\text{slope at }(${num(n0.x)},\\,${num(n0.y)}) &= ${num(n0.m)} \\\\[2pt]
+        y_1 &= ${num(n0.y)} + ${hL}\\cdot ${num(n0.m)} = ${num(n1.y)} \\\\[2pt]
+        x_1 &= ${num(n0.x)} + ${hL} = ${num(n1.x)}
+      \\end{aligned}`, true);
+    // Step 3 — repeat
+    K(document.getElementById('m3'), `\\text{Repeat } ${stepsN}\\text{ times: } x \\text{ runs }
+        ${num(p.x0)} \\to ${num(p.b)},\\ h = ${hL}`, true);
+    // Step 4 — answer
+    K(document.getElementById('m4'), `\\begin{aligned}
+        y(${num(p.b)}) &\\approx \\mathbf{${num(comp.endEuler.y)}}\\ \\text{(Euler)} \\\\[2pt]
+        \\text{true} &= ${num(comp.endTrue.y)} \\\\[2pt]
+        \\text{error} &= ${num(comp.errVal, 4)}
+      \\end{aligned}`, true);
+  } else {
+    K(document.getElementById('m1'), `\\begin{aligned}
+        x_{n+1} &= x_n + h\\cdot P(x_n, y_n) \\\\[2pt]
+        y_{n+1} &= y_n + h\\cdot Q(x_n, y_n)
+      \\end{aligned}`, true);
+    const n0 = comp.eulerNodes[0], n1 = comp.eulerNodes[1];
+    K(document.getElementById('m2'), `\\begin{aligned}
+        \\langle P, Q\\rangle\\big|_{(${num(n0.x)},\\,${num(n0.y)})} &= \\langle ${num(n0.vx)},\\ ${num(n0.vy)}\\rangle \\\\[2pt]
+        (x_1, y_1) &= (${num(n1.x)},\\ ${num(n1.y)})
+      \\end{aligned}`, true);
+    K(document.getElementById('m3'), `\\text{Repeat } ${stepsN}\\text{ times: } t \\text{ runs }
+        ${num(p.a)} \\to ${num(p.b)},\\ h = ${hL}`, true);
+    K(document.getElementById('m4'), `\\begin{aligned}
+        \\text{Euler end} &\\approx (${num(comp.endEuler.x)},\\ ${num(comp.endEuler.y)}) \\\\[2pt]
+        \\text{true end} &= (${num(comp.endTrue.x)},\\ ${num(comp.endTrue.y)}) \\\\[2pt]
+        \\text{gap} &= ${num(comp.errVal, 4)}
+      \\end{aligned}`, true);
+  }
+}
+
+function applyCustom() {
+  const errEl = document.getElementById('customError');
+  errEl.textContent = '';
+  const mode = document.getElementById('customMode').value;
+  const x0Raw = document.getElementById('customX0').value;
+  const y0Raw = document.getElementById('customY0').value;
+  const aRaw = document.getElementById('customA').value;
+  const bRaw = document.getElementById('customB').value;
+  let x0, y0, a, b;
+  try { x0 = compileConst(x0Raw); } catch (e) { errEl.textContent = 'start x: ' + e.message; return; }
+  try { y0 = compileConst(y0Raw); } catch (e) { errEl.textContent = 'start y: ' + e.message; return; }
+  try { a = compileConst(aRaw); } catch (e) { errEl.textContent = 'lower bound: ' + e.message; return; }
+  try { b = compileConst(bRaw); } catch (e) { errEl.textContent = 'upper bound: ' + e.message; return; }
+  if (b <= a) { errEl.textContent = 'need lower < upper'; return; }
+
+  if (mode === 'slope') {
+    const fRaw = document.getElementById('customF').value;
+    let f;
+    try { f = compileXY(fRaw, ['x', 'y']); } catch (e) { errEl.textContent = 'dy/dx: ' + e.message; return; }
+    PRESETS.custom.mode = 'slope';
+    PRESETS.custom.f = f;
+    PRESETS.custom.fLatex = (fRaw.trim() || 'f(x,y)');
+    PRESETS.custom.question = `<b>Custom.</b> dy/dx = ${fRaw}, through (${x0Raw}, ${y0Raw}), for x ∈ [${aRaw}, ${bRaw}].`;
+  } else {
+    const pRaw = document.getElementById('customP').value;
+    const qRaw = document.getElementById('customQ').value;
+    let Pfn, Qfn;
+    try { Pfn = compileXY(pRaw, ['x', 'y']); } catch (e) { errEl.textContent = 'dx/dt: ' + e.message; return; }
+    try { Qfn = compileXY(qRaw, ['x', 'y']); } catch (e) { errEl.textContent = 'dy/dt: ' + e.message; return; }
+    PRESETS.custom.mode = 'system';
+    PRESETS.custom.P = Pfn; PRESETS.custom.Q = Qfn;
+    PRESETS.custom.Platex = (pRaw.trim() || 'P'); PRESETS.custom.Qlatex = (qRaw.trim() || 'Q');
+    PRESETS.custom.question = `<b>Custom system.</b> dx/dt = ${pRaw}, dy/dt = ${qRaw}, from (${x0Raw}, ${y0Raw}), for t ∈ [${aRaw}, ${bRaw}].`;
+  }
+  PRESETS.custom.x0 = x0; PRESETS.custom.y0 = y0;
+  PRESETS.custom.a = a; PRESETS.custom.b = b;
+  PRESETS.custom.defaultN = Math.max(2, Math.min(60, PRESETS.custom.defaultN || 6));
+  setActivePreset('custom');
+}
+
+// =============================================================================
+// COORDINATE TRANSFORMS  (math units → canvas pixels)
+// =============================================================================
+function fitScale() {
+  const padX = 38, padY = 30;
+  const sx = (W - 2 * padX) / Math.max(1e-6, VIEW.xMax - VIEW.xMin);
+  const sy = (H - 2 * padY) / Math.max(1e-6, VIEW.yMax - VIEW.yMin);
+  return Math.min(sx, sy);
+}
+function mx(x) {
+  const s = fitScale();
+  return W / 2 + (x - (VIEW.xMax + VIEW.xMin) / 2) * s;
+}
+function my(y) {
+  const s = fitScale();
+  return H / 2 - (y - (VIEW.yMax + VIEW.yMin) / 2) * s;
+}
+
+// =============================================================================
+// p5 DRAW LOOP
+// =============================================================================
+function draw() {
+  const now = millis();
+  const dt = (now - lastTime) / 1000;
+  lastTime = now;
+  if (playing) {
+    t += (dt * speed) / TOTAL_SECONDS;
+    if (t >= 1) { t = 1; stopPlaying(); }
+    document.getElementById('scrubber').value = Math.round(t * 1000);
+  }
+
+  background(C.bg);
+  drawGridAndAxes();
+  if (!computed) return;
+  const cp = computed;
+
+  // Chapter 'field' — fade the slope / vector field in, keep it faint after.
+  const fieldAlpha = within(CH.field) ? easeOut(progress(CH.field))
+                   : (past(CH.field) ? 1 : 0);
+  if (fieldAlpha > 0) drawField(cp.p, fieldAlpha);
+
+  // Chapter 'first' onward — the true curve fades in, drawn behind everything.
+  if (t >= CH.first.a) {
+    const trProg = within(CH.first) ? easeOut(Math.min(1, progress(CH.first) * 1.6)) : 1;
+    drawTrueCurve(cp.truePts, trProg);
+  }
+
+  // The start dot is visible from 'first' on.
+  if (t >= CH.first.a) drawStartDot(cp.eulerNodes[0]);
+
+  // How many Euler segments to reveal:
+  //   during 'first'  → just segment 0 (annotated rise/run triangle)
+  //   during 'steps'  → segments fill in across the interval
+  //   after           → all of them
+  let reveal = 0;
+  if (within(CH.first)) {
+    reveal = easeInOut(progress(CH.first));            // 0 → 1 (one segment)
+  } else if (t > CH.first.b) {
+    reveal = 1 + easeInOut(progress(CH.steps)) * (stepsN - 1);
+    if (past(CH.steps)) reveal = stepsN;
+  }
+  if (reveal > 0) drawEulerPath(cp.eulerNodes, reveal, cp.p.mode);
+
+  // First-step teaching triangle (rise = h·slope, run = h).
+  if (within(CH.first) && cp.p.mode === 'slope') {
+    drawFirstStepTriangle(cp.eulerNodes[0], cp.eulerNodes[1], cp.h, progress(CH.first));
+  } else if (within(CH.first) && cp.p.mode === 'system') {
+    drawFirstStepVector(cp.eulerNodes[0], cp.eulerNodes[1], progress(CH.first));
+  }
+
+  // Chapter 'error' — connect Euler's endpoint to the true endpoint.
+  if (t >= CH.error.a) {
+    drawErrorGap(cp.endEuler, cp.endTrue, cp.errVal,
+                 within(CH.error) ? easeOut(progress(CH.error)) : 1, cp.p.mode);
+  }
+
+  // Chapter 'answer' — gentle pulse on the true endpoint.
+  if (within(CH.answer)) drawAnswerPulse(cp.endTrue, progress(CH.answer));
+
+  updatePanels();
+  updateLiveReadout(reveal);
+  updateCaption(cp.p);
+}
+
+// =============================================================================
+// DRAWING
+// =============================================================================
+function drawGridAndAxes() {
+  const spanX = VIEW.xMax - VIEW.xMin;
+  let step = 1;
+  if (spanX > 14) step = 4; else if (spanX > 7) step = 2;
+  else if (spanX < 1.6) step = 0.25; else if (spanX < 3.2) step = 0.5;
+
+  strokeWeight(1); stroke(C.grid);
+  for (let x = Math.ceil(VIEW.xMin / step) * step; x <= VIEW.xMax; x += step)
+    line(mx(x), my(VIEW.yMin), mx(x), my(VIEW.yMax));
+  for (let y = Math.ceil(VIEW.yMin / step) * step; y <= VIEW.yMax; y += step)
+    line(mx(VIEW.xMin), my(y), mx(VIEW.xMax), my(y));
+
+  stroke(C.axis); strokeWeight(1.5);
+  if (VIEW.yMin <= 0 && VIEW.yMax >= 0) line(mx(VIEW.xMin), my(0), mx(VIEW.xMax), my(0));
+  if (VIEW.xMin <= 0 && VIEW.xMax >= 0) line(mx(0), my(VIEW.yMin), mx(0), my(VIEW.yMax));
+
+  noStroke(); fill(C.soft); textSize(10.5);
+  const axisY = (VIEW.yMin <= 0 && VIEW.yMax >= 0) ? 0 : VIEW.yMin;
+  const axisX = (VIEW.xMin <= 0 && VIEW.xMax >= 0) ? 0 : VIEW.xMin;
+  textAlign(CENTER, TOP);
+  for (let x = Math.ceil(VIEW.xMin / step) * step; x <= VIEW.xMax; x += step) {
+    if (Math.abs(x) < 1e-9) continue;
+    text(Math.abs(x % 1) < 1e-9 ? x.toFixed(0) : x.toFixed(2), mx(x), my(axisY) + 4);
+  }
+  textAlign(RIGHT, CENTER);
+  for (let y = Math.ceil(VIEW.yMin / step) * step; y <= VIEW.yMax; y += step) {
+    if (Math.abs(y) < 1e-9) continue;
+    text(Math.abs(y % 1) < 1e-9 ? y.toFixed(0) : y.toFixed(2), mx(axisX) - 5, my(y));
+  }
+  fill(C.ink); textSize(13);
+  textAlign(RIGHT, TOP); text('x', mx(VIEW.xMax) - 6, my(axisY) + 6);
+  textAlign(LEFT, TOP);  text('y', mx(axisX) + 8, my(VIEW.yMax) + 4);
+}
+
+// Slope field (slope mode) or vector field (system mode).
+function drawField(p, alpha) {
+  const cols = 17;
+  const rows = Math.max(7, Math.round(cols * (VIEW.yMax - VIEW.yMin) / (VIEW.xMax - VIEW.xMin)));
+  const dx = (VIEW.xMax - VIEW.xMin) / cols;
+  const dy = (VIEW.yMax - VIEW.yMin) / rows;
+  const segPx = Math.min(Math.abs(mx(dx) - mx(0)), Math.abs(my(0) - my(dy))) * 0.42;
+  stroke(`rgba(122, 135, 148, ${0.55 * alpha})`);
+  strokeWeight(1.4);
+  for (let i = 0; i <= cols; i++) {
+    for (let j = 0; j <= rows; j++) {
+      const x = VIEW.xMin + i * dx, y = VIEW.yMin + j * dy;
+      let ux, uy;
+      if (p.mode === 'slope') {
+        const m = p.f(x, y);
+        if (!isFinite(m)) continue;
+        const L = Math.hypot(1, m);
+        ux = 1 / L; uy = m / L;
+      } else {
+        const vx = p.P(x, y), vy = p.Q(x, y);
+        const L = Math.hypot(vx, vy);
+        if (!isFinite(L) || L < 1e-9) continue;
+        ux = vx / L; uy = vy / L;
+      }
+      const cx = mx(x), cy = my(y);
+      const ex = cx + ux * segPx, ey = cy - uy * segPx;
+      const sx = cx - ux * segPx, sy = cy + uy * segPx;
+      line(sx, sy, ex, ey);
+      if (p.mode === 'system') {            // little arrowhead on the field
+        const ah = segPx * 0.42;
+        const a1 = Math.atan2(-(uy), ux);
+        push(); translate(ex, ey); rotate(a1);
+        line(0, 0, -ah, -ah * 0.55); line(0, 0, -ah, ah * 0.55);
+        pop();
+      }
+    }
+  }
+}
+
+function drawTrueCurve(pts, prog) {
+  const upto = Math.max(2, Math.floor(pts.length * prog));
+  noFill(); stroke(C.gold); strokeWeight(2.4);
+  beginShape();
+  for (let i = 0; i < upto; i++) vertex(mx(pts[i].x), my(pts[i].y));
+  endShape();
+  // label near the far end of what's drawn
+  const e = pts[upto - 1];
+  noStroke(); fill(C.gold); textSize(12); textAlign(LEFT, BOTTOM);
+  text('true solution', mx(e.x) - 96, my(e.y) - 8);
+}
+
+function drawStartDot(n0) {
+  noStroke();
+  fill('rgba(255, 209, 102, 0.22)'); circle(mx(n0.x), my(n0.y), 20);
+  fill(C.gold); circle(mx(n0.x), my(n0.y), 9);
+  fill(C.ink); textSize(11.5); textAlign(LEFT, TOP);
+  text(`start (${num(n0.x)}, ${num(n0.y)})`, mx(n0.x) + 11, my(n0.y) + 6);
+}
+
+// Draw the Euler polyline up to `reveal` segments (fractional → partial last).
+function drawEulerPath(nodes, reveal, mode) {
+  const full = Math.floor(reveal);
+  const frac = reveal - full;
+  noFill(); stroke(C.blue); strokeWeight(2.2);
+  beginShape();
+  vertex(mx(nodes[0].x), my(nodes[0].y));
+  for (let i = 1; i <= Math.min(full, nodes.length - 1); i++)
+    vertex(mx(nodes[i].x), my(nodes[i].y));
+  if (frac > 0 && full + 1 < nodes.length) {
+    const A = nodes[full], B = nodes[full + 1];
+    vertex(mx(A.x + (B.x - A.x) * frac), my(A.y + (B.y - A.y) * frac));
+  }
+  endShape();
+  // node dots
+  const shown = Math.min(full, nodes.length - 1);
+  noStroke(); fill(C.blue);
+  for (let i = 1; i <= shown; i++) circle(mx(nodes[i].x), my(nodes[i].y), 6.5);
+  // label the last solid node
+  if (shown >= 1) {
+    const e = nodes[shown];
+    fill(C.blue); textSize(11); textAlign(LEFT, CENTER);
+    const tag = mode === 'slope'
+      ? `Euler · y ≈ ${num(e.y)}`
+      : `Euler · (${num(e.x)}, ${num(e.y)})`;
+    text(tag, mx(e.x) + 10, my(e.y) + 2);
+  }
+}
+
+// The "why it works" picture: from (x0,y0) go right by h (run), then the
+// slope says go up by h·m (rise) — landing exactly on the first Euler node.
+function drawFirstStepTriangle(n0, n1, h, prog) {
+  const x0 = n0.x, y0 = n0.y, m = n0.m;
+  const px0 = mx(x0), py0 = my(y0);
+  const pxh = mx(x1Of(x0, h)), pyh0 = my(y0);
+  const pyh1 = my(n1.y);
+
+  // run (horizontal)
+  stroke(C.soft); strokeWeight(1.4);
+  drawingContext.setLineDash([4, 4]);
+  line(px0, py0, pxh, pyh0);
+  // rise (vertical)
+  line(pxh, pyh0, pxh, pyh1);
+  drawingContext.setLineDash([]);
+
+  // the slope ray actually used (gold-ish, the tangent direction at start)
+  stroke('rgba(255, 209, 102, 0.65)'); strokeWeight(1.6);
+  line(px0, py0, pxh, pyh1);
+
+  noStroke(); fill(C.soft); textSize(11.5);
+  textAlign(CENTER, TOP);
+  text(`run = h = ${num(h, 4)}`, (px0 + pxh) / 2, Math.max(pyh0, py0) + 5);
+  textAlign(LEFT, CENTER);
+  text(`rise = h·slope = ${num(h * m, 4)}`, pxh + 8, (pyh0 + pyh1) / 2);
+  fill(C.gold); textSize(12); textAlign(LEFT, BOTTOM);
+  text(`slope here = ${num(m)}`, px0 + 10, py0 - 8);
+}
+function x1Of(x0, h) { return x0 + h; }
+
+function drawFirstStepVector(n0, n1, prog) {
+  const px0 = mx(n0.x), py0 = my(n0.y);
+  const ex = mx(n0.x + (n1.x - n0.x)), ey = my(n0.y + (n1.y - n0.y));
+  stroke('rgba(255, 209, 102, 0.7)'); strokeWeight(2);
+  line(px0, py0, ex, ey);
+  const a1 = Math.atan2(ey - py0, ex - px0);
+  push(); translate(ex, ey); rotate(a1);
+  line(0, 0, -9, -4); line(0, 0, -9, 4); pop();
+  noStroke(); fill(C.gold); textSize(12); textAlign(LEFT, CENTER);
+  text(`velocity ⟨${num(n0.vx)}, ${num(n0.vy)}⟩ · step h`, ex + 10, ey);
+}
+
+function drawErrorGap(eEnd, tEnd, errVal, alpha, mode) {
+  stroke(`rgba(255, 126, 182, ${alpha})`); strokeWeight(2);
+  drawingContext.setLineDash([5, 4]);
+  line(mx(eEnd.x), my(eEnd.y), mx(tEnd.x), my(tEnd.y));
+  drawingContext.setLineDash([]);
+  // endpoints
+  noStroke();
+  fill(C.blue);  circle(mx(eEnd.x), my(eEnd.y), 8);
+  fill(C.gold);  circle(mx(tEnd.x), my(tEnd.y), 8);
+  // label at the midpoint
+  const midx = (mx(eEnd.x) + mx(tEnd.x)) / 2;
+  const midy = (my(eEnd.y) + my(tEnd.y)) / 2;
+  fill(`rgba(255, 126, 182, ${alpha})`); textSize(12.5);
+  textAlign(LEFT, CENTER);
+  const lbl = mode === 'slope' ? `error ≈ ${num(errVal, 4)}` : `gap ≈ ${num(errVal, 4)}`;
+  text(lbl, midx + 10, midy);
+}
+
+function drawAnswerPulse(tEnd, prog) {
+  noFill();
+  for (let i = 0; i < 3; i++) {
+    const tt = (prog + i * 0.33) % 1;
+    stroke(`rgba(255, 209, 102, ${(1 - tt) * 0.5})`);
+    strokeWeight(1.4);
+    circle(mx(tEnd.x), my(tEnd.y), 14 + tt * 46);
+  }
+}
+
+// =============================================================================
+// PANEL + CAPTION + LIVE READOUT
+// =============================================================================
+const STEP_CH = { recur: CH.field, first: CH.first, repeat: CH.steps, answer: CH.answer };
+function updatePanels() {
+  for (const b of document.querySelectorAll('.math-block')) {
+    const ch = STEP_CH[b.dataset.step];
+    const active = within(ch);
+    b.classList.toggle('active', active);
+    b.classList.toggle('done', past(ch) && !active);
+  }
+  document.getElementById('liveArea').classList.toggle('active',
+    within(CH.steps) || within(CH.error) || within(CH.answer));
+}
+
+function updateLiveReadout(reveal) {
+  if (!computed) return;
+  const cp = computed;
+  const lab = document.getElementById('liveLabel');
+  const val = document.getElementById('liveVal');
+  if (reveal === undefined || t < CH.first.a) {
+    lab.textContent = cp.p.mode === 'slope' ? 'Euler estimate of y' : 'Euler endpoint';
+    val.textContent = '—';
+    return;
+  }
+  const idx = Math.min(cp.eulerNodes.length - 1, Math.max(0, Math.round(reveal)));
+  const node = cp.eulerNodes[idx];
+  if (t >= CH.error.a) {
+    lab.textContent = cp.p.mode === 'slope' ? 'error vs true' : 'gap vs true';
+    val.textContent = num(cp.errVal, 4);
+  } else if (cp.p.mode === 'slope') {
+    lab.textContent = `Euler y at step ${idx}/${stepsN}`;
+    val.textContent = num(node.y);
+  } else {
+    lab.textContent = `Euler point, step ${idx}/${stepsN}`;
+    val.textContent = `(${num(node.x)}, ${num(node.y)})`;
+  }
+}
+
+const CAPTIONS_SLOPE = [
+  { until: CH.intro.b,  html: 'We know the <b>slope at every point</b> and just <b>one</b> point on the curve. Find where the curve goes.' },
+  { until: CH.field.b,  html: 'The <b>slope field</b> draws a tiny tangent at each point — the differential equation, made visible.' },
+  { until: CH.first.b,  html: 'One step: go right by <b>h</b>, then rise by <b>h · slope</b>. That lands the next dot.' },
+  { until: CH.steps.b,  html: 'Re-read the slope at the new point and step again. The blue path is the Euler approximation.' },
+  { until: CH.error.b,  html: 'Straight steps drift off the curving truth — the <b>pink gap</b> is the error.' },
+  { until: 1.0,         html: 'Drag <b>Euler steps</b> higher: more, smaller steps hug the true curve more closely.' },
+];
+const CAPTIONS_SYSTEM = [
+  { until: CH.intro.b,  html: 'A <b>vector field</b> gives the velocity at every point. Follow it from the start.' },
+  { until: CH.field.b,  html: 'Each arrow is <b>⟨dx/dt, dy/dt⟩</b> — which way a particle there is heading.' },
+  { until: CH.first.b,  html: 'One Euler step: move in the velocity direction for a short time <b>h</b>.' },
+  { until: CH.steps.b,  html: 'Re-read the velocity at the new point and step again, tracing the trajectory.' },
+  { until: CH.error.b,  html: 'Straight steps can\'t hug a curved flow — the <b>pink gap</b> shows how far Euler drifts.' },
+  { until: 1.0,         html: 'More steps → the path follows the true flow much more faithfully.' },
+];
+function updateCaption(p) {
+  const list = p.mode === 'slope' ? CAPTIONS_SLOPE : CAPTIONS_SYSTEM;
+  const el = document.getElementById('caption');
+  const cur = list.find(c => t <= c.until) || list[list.length - 1];
+  if (el.dataset.last !== cur.html) {
+    el.dataset.last = cur.html;
+    el.innerHTML = cur.html;
+  }
+}
+
+// =============================================================================
+// INLINE SELF-TESTS — run at load, log PASS/FAIL to the console (no framework).
+// Matches the suite convention; pins the Euler step + RK4 reference cores.
+// =============================================================================
+(function () {
+  const near = (a, b, tol = 1e-3) => Math.abs(a - b) < tol;
+  let pass = 0, fail = 0;
+  const ok = (cond, msg) => { cond ? pass++ : (fail++, console.error('[euler] FAIL:', msg)); };
+
+  // dy/dx = x + y from (0,1): first Euler step with h = 0.25 lands at y₁ = 1.25
+  const e = eulerSlope((x, y) => x + y, 0, 1, 0.25, 4);
+  ok(near(e[1].y, 1.25), 'first Euler step y1 = 1.25');
+  // the classic AP 4-step estimate of y(1) is 2.88281
+  ok(near(e[4].y, 2.882813), 'Euler N=4 y(1) ≈ 2.88281');
+  // RK4 reference of dy/dx = y from (0,1) reaches e at x = 1
+  const tp = trueSlope((x, y) => y, 0, 1, 1);
+  ok(near(tp[tp.length - 1].y, Math.E, 1e-4), 'RK4 reproduces e^x (y(1) = e)');
+  // rotation field: one Euler step from (1,0) with h = 0.1 → (1, 0.1)
+  const es = eulerSystem((x, y) => -y, (x, y) => x, 1, 0, 0.1, 1);
+  ok(near(es[1].x, 1) && near(es[1].y, 0.1), 'rotation Euler step → (1, 0.1)');
+  // RK4 on the rotation field returns to the start after t = 2π
+  const ts = trueSystem((x, y) => -y, (x, y) => x, 1, 0, 2 * Math.PI);
+  ok(near(ts[ts.length - 1].x, 1) && near(ts[ts.length - 1].y, 0), 'RK4 closes the circle');
+
+  if (fail === 0) console.log(`[euler] all ${pass} tests passed`);
+  else console.warn(`[euler] ${fail} test(s) FAILED, ${pass} passed`);
+})();
+</script>
+</body>
+</html>

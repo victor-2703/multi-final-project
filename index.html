@@ -576,6 +576,53 @@
         </div>
       </div>
     </a>
+
+    <a class="method-card" href="euler.html" aria-label="Open Euler's Method explorer">
+      <div class="frame" aria-hidden="true">
+        <svg viewBox="0 0 1280 800" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+          <rect width="1280" height="800" fill="#07090c"/>
+          <!-- subtle grid -->
+          <g stroke="#1a1d22" stroke-width="1">
+            <line x1="0" y1="200" x2="1280" y2="200"/>
+            <line x1="0" y1="400" x2="1280" y2="400"/>
+            <line x1="0" y1="600" x2="1280" y2="600"/>
+            <line x1="320" y1="0" x2="320" y2="800"/>
+            <line x1="640" y1="0" x2="640" y2="800"/>
+            <line x1="960" y1="0" x2="960" y2="800"/>
+          </g>
+          <!-- axes -->
+          <line x1="0" y1="690" x2="1280" y2="690" stroke="#3a414a" stroke-width="1.5"/>
+          <line x1="120" y1="0" x2="120" y2="800" stroke="#3a414a" stroke-width="1.5"/>
+          <!-- slope field: tangent ticks that steepen with height -->
+          <g stroke="#7a8794" stroke-opacity="0.5" stroke-width="2">
+            <line x1="227" y1="615" x2="273" y2="605"/><line x1="437" y1="615" x2="483" y2="605"/><line x1="647" y1="615" x2="693" y2="605"/><line x1="857" y1="615" x2="903" y2="605"/><line x1="1057" y1="615" x2="1103" y2="605"/>
+            <line x1="229" y1="480" x2="271" y2="460"/><line x1="439" y1="480" x2="481" y2="460"/><line x1="649" y1="480" x2="691" y2="460"/><line x1="859" y1="480" x2="901" y2="460"/><line x1="1059" y1="480" x2="1101" y2="460"/>
+            <line x1="233" y1="350" x2="267" y2="320"/><line x1="443" y1="350" x2="477" y2="320"/><line x1="653" y1="350" x2="687" y2="320"/><line x1="863" y1="350" x2="897" y2="320"/><line x1="1063" y1="350" x2="1097" y2="320"/>
+            <line x1="238" y1="225" x2="262" y2="185"/><line x1="448" y1="225" x2="472" y2="185"/><line x1="658" y1="225" x2="682" y2="185"/><line x1="868" y1="225" x2="892" y2="185"/><line x1="1068" y1="225" x2="1092" y2="185"/>
+          </g>
+          <!-- true solution (gold, smooth) -->
+          <path d="M 150 660 C 420 640, 690 555, 880 400 C 1000 300, 1085 195, 1140 110"
+                fill="none" stroke="#ffd166" stroke-width="4"/>
+          <!-- Euler path (blue, polygonal, undershooting) -->
+          <polyline points="150,660 370,632 590,585 810,505 1030,375 1140,255"
+                    fill="none" stroke="#6aa9ff" stroke-width="3.5"/>
+          <g fill="#6aa9ff">
+            <circle cx="150" cy="660" r="8"/><circle cx="370" cy="632" r="8"/><circle cx="590" cy="585" r="8"/><circle cx="810" cy="505" r="8"/><circle cx="1030" cy="375" r="8"/><circle cx="1140" cy="255" r="8"/>
+          </g>
+          <!-- the error gap -->
+          <line x1="1140" y1="255" x2="1140" y2="110" stroke="#ff7eb6" stroke-width="3" stroke-dasharray="7,6"/>
+          <circle cx="150" cy="660" r="11" fill="#ffd166"/>
+        </svg>
+      </div>
+      <div class="meta">
+        <h2>Euler's <b>method.</b></h2>
+        <div class="formula">yₙ₊₁ = yₙ + h · f(xₙ, yₙ)</div>
+        <div class="open">
+          <span>Open</span>
+          <span class="arrow"></span>
+        </div>
+      </div>
+    </a>
   </div>
 </main>
 
