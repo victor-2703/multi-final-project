@@ -102,6 +102,17 @@
   .overlay .readout .val { color: var(--gold); }
   .overlay .readout .val.neg { color: var(--rose); }
   .overlay .readout .note { color: var(--soft); font-size: 10.5px; font-style: italic; margin-top: 4px; }
+  .overlay .readout .note.match {
+    color: var(--gold); font-style: normal; font-size: 12px; font-weight: 600;
+    margin-top: 8px; padding: 6px 8px;
+    background: rgba(214, 168, 91, 0.10); border: 1px solid rgba(214, 168, 91, 0.55);
+    border-radius: 6px; line-height: 1.4;
+    animation: matchFlash 1.6s ease-out;
+  }
+  @keyframes matchFlash {
+    0%   { background: rgba(214, 168, 91, 0.45); transform: scale(1.03); }
+    100% { background: rgba(214, 168, 91, 0.10); transform: scale(1); }
+  }
   .overlay .legend { margin-top: 8px; color: var(--soft); font-size: 11px; line-height: 1.6; }
   .overlay .legend .swatch {
     display: inline-block; width: 10px; height: 10px;
@@ -457,6 +468,22 @@ function arcLenReparameterize(rawPts, N) {
   return { pts: result, arcs, totalLen };
 }
 
+function updateEditButtonState() {
+  const btn = document.getElementById('btnEdit');
+  if (!btn) return;
+  if (isCircle) {
+    btn.disabled = true;
+    btn.title = "Circle presets have a fixed path — switch to one of the editable presets to drag handles.";
+    btn.style.opacity = '0.45';
+    btn.style.cursor = 'not-allowed';
+  } else {
+    btn.disabled = false;
+    btn.title = '';
+    btn.style.opacity = '';
+    btn.style.cursor = '';
+  }
+}
+
 function buildPath() {
   const preset = PRESETS[activeKey];
   const N_RAW = 800;
@@ -470,6 +497,7 @@ function buildPath() {
     // handles already set
     rawPts = catmullRomSample(handles, N_RAW);
   }
+  updateEditButtonState();
   const { pts, arcs, totalLen } = arcLenReparameterize(rawPts, 400);
   pathSamples = pts;
   arcLengths = arcs;
@@ -889,7 +917,9 @@ function tick(now) {
       document.getElementById('btnPlay').textContent = '▶ Play';
     }
   }
-  animLastTime = now;
+  // Note: animLastTime is updated inside the `if (playing)` block above
+  // (and reset on Play click). Updating it here every idle frame would make
+  // the first dt after pressing Play evaluate to ~0, causing a visible stutter.
 
   // Update accumulated work from precomputed array
   if (workSamples.length > 1) {
@@ -932,17 +962,28 @@ function updateOverlay() {
     greenRow.style.display = 'none';
   }
 
-  // Note
+  // Note — the Green's theorem "they match!" callout is the climactic moment.
+  // We track when it's *just* fired so the flash animation doesn't re-trigger
+  // every frame (animation only plays when the class is freshly added).
   const noteEl = document.getElementById('ovNote');
-  if (particleT >= 0.98) {
-    if (closedPath && greenArea !== null) {
-      noteEl.textContent = `∮ F·dr ≈ ${wFull.toFixed(3)} | curl×area ≈ ${greenArea.toFixed(3)} — they match! (Green's theorem)`;
-    } else {
-      noteEl.textContent = `Path complete. W = ${wFull.toFixed(3)}`;
-    }
-  } else {
-    noteEl.textContent = '';
+  const done   = particleT >= 0.98;
+  const isMatchState = done && closedPath && greenArea !== null;
+  let html = '';
+  if (done && closedPath && greenArea !== null) {
+    html = `<span style="font-size:13px;">∮ F·dr ≈ <b>${wFull.toFixed(3)}</b> = curl × area ≈ <b>${greenArea.toFixed(3)}</b></span><br>
+            <span style="opacity:0.9;">— they match! That's <b>Green's theorem</b>.</span>`;
+  } else if (done) {
+    html = `Path complete. W = ${wFull.toFixed(3)}`;
   }
+  if (noteEl.innerHTML !== html) noteEl.innerHTML = html;
+  noteEl.classList.toggle('match', isMatchState);
+  // Restart flash animation only on the *transition* into match state.
+  if (isMatchState && !noteEl._wasMatching) {
+    noteEl.style.animation = 'none';
+    void noteEl.offsetWidth;          // force reflow so the animation restarts
+    noteEl.style.animation = '';
+  }
+  noteEl._wasMatching = isMatchState;
 
   // Footer caption
   document.getElementById('footerCaption').textContent = preset.caption;

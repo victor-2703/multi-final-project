@@ -228,9 +228,12 @@
       <hr>
       <div class="row"><span>∇f</span><span class="val blue" id="ovGF">—</span></div>
       <div class="row"><span>∇g</span><span class="val" id="ovGG">—</span></div>
-      <div class="row"><span>cos(angle)</span><span class="val" id="ovCos">—</span></div>
+      <div class="row" title="cosine of the angle between ∇f and ∇g. ±1 = perfectly parallel (optimum). 0 = perpendicular.">
+        <span>arrows aligned <span style="opacity:0.65;font-size:10.5px;">(cos θ)</span></span>
+        <span class="val" id="ovCos">—</span>
+      </div>
       <div class="lambda-row" id="ovLambda"></div>
-      <div class="status-msg not-yet" id="ovStatus">Not yet — move the probe along the curve</div>
+      <div class="status-msg not-yet" id="ovStatus">Drag the probe along the gold curve. Watch the two arrows — when they line up (cos ≈ ±1), you're at an optimum.</div>
       <hr>
       <div class="legend">
         <div><span class="sw" style="background:rgba(106,169,255,0.55)"></span>level curves of f (soft blue)</div>
@@ -364,6 +367,12 @@ const PRESETS = {
 
 let activeKey = 'circle_linear';
 let showContours = true;
+// Cache of static contour segments per preset (see render() for details).
+let _contourCache = { key: null, segs: [] };
+// Cache of the probe-level highlighted contour, keyed on (preset, quantized
+// f-value). Most pointer movements don't actually change the level enough to
+// produce a visibly different contour.
+let _probeContourCache = { key: null, segs: [] };
 // c value (constraint level)
 let cValue = 1.0;
 // probe parameter t ∈ [0, 1) around constraint curve
@@ -592,32 +601,52 @@ function render() {
   ctx.beginPath(); ctx.moveTo(wx(0), 0); ctx.lineTo(wx(0), H_px); ctx.stroke();
 
   // ── Contour map of f (soft blue, ~12 levels)
+  // The static contours depend only on the active preset's f, NOT on the
+  // probe position or c value. We cache the 13 marching-squares passes per
+  // preset; this cuts ~14 grid scans per frame down to 1 (the probe-level
+  // contour below) and removes the dominant per-frame cost during play.
   if (showContours) {
-    const { fContourMin, fContourMax } = p;
-    const NLEV = 13;
-    for (let k = 0; k < NLEV; k++) {
-      const fLevel = fContourMin + (fContourMax - fContourMin) * k / (NLEV - 1);
-      const segs = marchSquares(p.f, fLevel, XMIN, XMAX, YMIN, YMAX, 150);
-      ctx.strokeStyle = 'rgba(106, 169, 255, 0.28)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (const s of segs) {
-        ctx.moveTo(wx(s.x0), wy(s.y0));
-        ctx.lineTo(wx(s.x1), wy(s.y1));
+    if (!_contourCache.key || _contourCache.key !== activeKey) {
+      const { fContourMin, fContourMax } = p;
+      const NLEV = 13;
+      const allSegs = [];
+      for (let k = 0; k < NLEV; k++) {
+        const fLevel = fContourMin + (fContourMax - fContourMin) * k / (NLEV - 1);
+        const segs = marchSquares(p.f, fLevel, XMIN, XMAX, YMIN, YMAX, 150);
+        for (const s of segs) allSegs.push(s);
       }
-      ctx.stroke();
+      _contourCache = { key: activeKey, segs: allSegs };
     }
+    ctx.strokeStyle = 'rgba(106, 169, 255, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const s of _contourCache.segs) {
+      ctx.moveTo(wx(s.x0), wy(s.y0));
+      ctx.lineTo(wx(s.x1), wy(s.y1));
+    }
+    ctx.stroke();
   }
 
   // ── Highlighted level curve of f through probe (brighter)
+  // The level changes continuously as the probe moves, but most pixel-sized
+  // probe movements produce indistinguishable contours. Quantize the level to
+  // ~100 buckets and cache by `(activeKey, bucketed level)` to avoid running
+  // a full 150×150 marching-squares scan on every render.
   if (constraintPts.length > 0 && arcCum.length > 0) {
     const probe = evalChain(constraintPts, arcCum, probeT);
     const fAtProbe = p.f(probe.x, probe.y);
-    const hSegs = marchSquares(p.f, fAtProbe, XMIN, XMAX, YMIN, YMAX, 150);
+    const bucket = Math.round(fAtProbe * 100);
+    const key = `${activeKey}|${bucket}`;
+    if (_probeContourCache.key !== key) {
+      _probeContourCache = {
+        key,
+        segs: marchSquares(p.f, fAtProbe, XMIN, XMAX, YMIN, YMAX, 150),
+      };
+    }
     ctx.strokeStyle = 'rgba(106, 169, 255, 0.80)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    for (const s of hSegs) {
+    for (const s of _probeContourCache.segs) {
       ctx.moveTo(wx(s.x0), wy(s.y0));
       ctx.lineTo(wx(s.x1), wy(s.y1));
     }
@@ -702,11 +731,14 @@ function render() {
     // Update overlay
     const fVal = p.f(probe.x, probe.y);
     const gVal = p.g(probe.x, probe.y);
-    document.getElementById('ovXY').textContent = `(${fmt(probe.x)}, ${fmt(probe.y)})`;
+    // fmt() can return HTML with <sup> tags for scientific notation, so these
+    // need innerHTML, not textContent. (textContent would render `<sup>−7</sup>`
+    // as literal text.)
+    document.getElementById('ovXY').innerHTML = `(${fmt(probe.x)}, ${fmt(probe.y)})`;
     document.getElementById('ovF').innerHTML = prettyNumber(fVal);
     document.getElementById('ovG').innerHTML = prettyNumber(gVal);
-    document.getElementById('ovGF').textContent = `⟨${fmt(gf.dx)}, ${fmt(gf.dy)}⟩`;
-    document.getElementById('ovGG').textContent = `⟨${fmt(gg.dx)}, ${fmt(gg.dy)}⟩`;
+    document.getElementById('ovGF').innerHTML = `⟨${fmt(gf.dx)}, ${fmt(gf.dy)}⟩`;
+    document.getElementById('ovGG').innerHTML = `⟨${fmt(gg.dx)}, ${fmt(gg.dy)}⟩`;
     document.getElementById('ovCos').innerHTML = prettyNumber(cosAngle);
 
     const statusEl = document.getElementById('ovStatus');
@@ -763,9 +795,17 @@ function findCriticalTs() {
     const cos = (mf > 1e-8 && mg > 1e-8) ? (gf.dx * gg.dx + gf.dy * gg.dy) / (mf * mg) : 0;
     vals.push({ t, cos: Math.abs(cos) });
   }
+  // Detect open vs closed curves. If first and last constraint points are
+  // far apart, the curve is open (e.g. a line) and the wraparound comparison
+  // at t=0 / t=1 would spuriously connect unrelated endpoints — skip those.
+  const a = constraintPts[0];
+  const b = constraintPts[constraintPts.length - 1];
+  const isClosed = Math.hypot(a.x - b.x, a.y - b.y) < 0.15;
   // Find local maxima with |cos| > 0.8
-  for (let i = 0; i < SAMPLES; i++) {
-    const prev = vals[(i - 1 + SAMPLES) % SAMPLES];
+  const lo = isClosed ? 0 : 1;
+  const hi = isClosed ? SAMPLES : SAMPLES - 1;
+  for (let i = lo; i < hi; i++) {
+    const prev = vals[((i - 1) % SAMPLES + SAMPLES) % SAMPLES];
     const cur = vals[i];
     const next = vals[(i + 1) % SAMPLES];
     if (cur.cos > 0.8 && cur.cos >= prev.cos && cur.cos >= next.cos) {

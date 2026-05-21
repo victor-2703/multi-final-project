@@ -759,7 +759,9 @@ function tick() {
   const rawDt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
 
-  resize();
+  // resize() removed from the hot path — was reading sceneWrap.clientWidth /
+  // clientHeight every frame, which forces a layout reflow at 60 Hz. Resize
+  // is now driven by ResizeObserver below.
   const preset = PRESETS[activeKey];
 
   if (playing) {
@@ -885,8 +887,14 @@ function applyCustom() {
   detectStagnation(PRESETS.custom);
 }
 
-// Click to seed highlighted particles
+// Click to seed highlighted particles. We treat anything with >5px of pointer
+// motion as a drag (e.g. accidental swipe), not a click — prevents random
+// seeds when the user is trying to inspect the canvas or fight a touch
+// scroll.
+let _clickDownX = 0, _clickDownY = 0;
+canvas.addEventListener('pointerdown', e => { _clickDownX = e.clientX; _clickDownY = e.clientY; });
 canvas.addEventListener('click', e => {
+  if (Math.hypot(e.clientX - _clickDownX, e.clientY - _clickDownY) > 5) return;
   const rect = canvas.getBoundingClientRect();
   const cx = (e.clientX - rect.left) * (canvas.width  / rect.width);
   const cy = (e.clientY - rect.top)  * (canvas.height / rect.height);
@@ -963,6 +971,8 @@ renderMath(
 );
 
 resize();
+new ResizeObserver(() => resize()).observe(sceneWrap);
+window.addEventListener('resize', resize);
 spawnAll();
 detectStagnation(PRESETS[activeKey]);
 lastTime = performance.now();

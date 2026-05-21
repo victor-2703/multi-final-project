@@ -412,12 +412,16 @@ function evalR(r, u, v) {
 }
 
 function tangents(r, u, v, h = 1e-3) {
+  // Use subVectors so the result is a fresh Vector3 rather than aliasing pu/pv.
+  // The old `pu.sub(mu)` worked but left ru === pu, which is a footgun if a
+  // future caller reads pu again expecting the original value.
   const pu = evalR(r, u + h, v);
   const mu = evalR(r, u - h, v);
   const pv = evalR(r, u, v + h);
   const mv = evalR(r, u, v - h);
-  const ru = pu.sub(mu).multiplyScalar(1 / (2 * h));
-  const rv = pv.sub(mv).multiplyScalar(1 / (2 * h));
+  const inv2h = 1 / (2 * h);
+  const ru = new THREE.Vector3().subVectors(pu, mu).multiplyScalar(inv2h);
+  const rv = new THREE.Vector3().subVectors(pv, mv).multiplyScalar(inv2h);
   return { ru, rv };
 }
 
@@ -705,8 +709,11 @@ const defaultCameraPositions = {
 };
 
 function frameCameraToPreset(preset, zMin, zMax) {
+  // Only snap camera target/position on first frame or on explicit reset. On
+  // mid-orbit slider drags, the orbit target / camera position were being
+  // re-set every frame, which "fought" the user's orbit gesture (the picture
+  // would inch back to center while they were trying to rotate).
   const { uMin, uMax, vMin, vMax, r } = preset;
-  // Sample 25 pts to get bounding box
   let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
   for (let i = 0; i < 5; i++) {
     for (let j = 0; j < 5; j++) {
@@ -717,18 +724,18 @@ function frameCameraToPreset(preset, zMin, zMax) {
       if (isFinite(y)) { yMin = Math.min(yMin, y); yMax = Math.max(yMax, y); }
     }
   }
-  const cx = (xMin + xMax) / 2, cy = (yMin + yMax) / 2, cz = (zMin + zMax) / 2;
-  controls.target.set(cx, cy, cz);
-  if (!initialCameraSet) {
-    const def = defaultCameraPositions[activeKey] || [4, -4, 3];
-    camera.position.set(def[0], def[1], def[2]);
-    initialCameraSet = true;
-  }
   const reach = Math.max(xMax - xMin, yMax - yMin, zMax - zMin);
   camera.near = reach * 0.005;
   camera.far  = reach * 30;
   camera.updateProjectionMatrix();
-  controls.update();
+  if (!initialCameraSet) {
+    const cx = (xMin + xMax) / 2, cy = (yMin + yMax) / 2, cz = (zMin + zMax) / 2;
+    controls.target.set(cx, cy, cz);
+    const def = defaultCameraPositions[activeKey] || [4, -4, 3];
+    camera.position.set(def[0], def[1], def[2]);
+    initialCameraSet = true;
+    controls.update();
+  }
 }
 
 function resetView() {
@@ -806,11 +813,22 @@ document.getElementById('sliderV').addEventListener('input', e => {
   syncSliderLabels();
   updateProbe();
 });
+// Density slider — rebuilds the full mesh (Nu × Nv × 3 buffers, two-pass
+// gradient + central-diff tangents). At density=80 this is the most expensive
+// operation in the file, so we throttle to ~12 rebuilds/sec while the slider
+// is dragged. The final value lands when input stops.
+let _densityRAF = null;
+let _densityPending = false;
 document.getElementById('sliderDensity').addEventListener('input', e => {
   density = +e.target.value;
   useCustomDensity = true;
   syncSliderLabels();
+  if (_densityRAF !== null) { _densityPending = true; return; }
   rebuild();
+  _densityRAF = setTimeout(() => {
+    _densityRAF = null;
+    if (_densityPending) { _densityPending = false; rebuild(); }
+  }, 80);
 });
 
 // =============================================================================

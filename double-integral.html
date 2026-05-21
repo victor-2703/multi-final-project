@@ -246,16 +246,16 @@
 
   <footer>
     <div class="controls">
-      <span class="lbl">N (rows) <b id="lblN">6</b></span>
+      <span class="lbl">N (x-slices) <b id="lblN">6</b></span>
       <input type="range" id="sliderN" min="2" max="40" value="6">
-      <span class="lbl">M (cols) <b id="lblM">6</b></span>
+      <span class="lbl">M (y-slices) <b id="lblM">6</b></span>
       <input type="range" id="sliderM" min="2" max="40" value="6">
-      <select class="mode-select" id="sampleMode">
-        <option value="center" selected>sample: center (midpoint)</option>
-        <option value="ll">sample: lower-left</option>
-        <option value="ur">sample: upper-right</option>
-        <option value="min">sample: min (underestimate)</option>
-        <option value="max">sample: max (overestimate)</option>
+      <select class="mode-select" id="sampleMode" title="Which point inside each cell decides the prism height.">
+        <option value="center" selected>sample: midpoint</option>
+        <option value="ll">sample: lower-left corner</option>
+        <option value="ur">sample: upper-right corner</option>
+        <option value="min">sample: smallest in cell</option>
+        <option value="max">sample: largest in cell</option>
       </select>
       <button class="action" id="btnPlay">▶ play</button>
       <button class="action ghost" id="btnPause">⏸ pause</button>
@@ -392,8 +392,20 @@ function riemannSum(f, a, b, c, d, N, M, mode) {
   return sum;
 }
 
+// Memoized true integral. The 400×400 Riemann scan (160k evaluations) only
+// depends on f and the domain — not on the user's N/M sliders. The Play loop
+// sweeps N, M from 2 → 30 and would otherwise re-run the full 160k scan on
+// every frame; here we recompute only when the preset / domain / function
+// actually changes. `_presetSerial` is bumped by custom-apply.
+let _trueIntegralCache = { key: null, value: 0 };
+let _presetSerial = 0;
+function invalidateTrueIntegralCache() { _trueIntegralCache.key = null; _presetSerial++; }
 function trueIntegral(f, a, b, c, d) {
-  return riemannSum(f, a, b, c, d, 400, 400, 'center');
+  const key = `${activeKey}|${a}|${b}|${c}|${d}|${_presetSerial}`;
+  if (_trueIntegralCache.key === key) return _trueIntegralCache.value;
+  const v = riemannSum(f, a, b, c, d, 400, 400, 'center');
+  _trueIntegralCache = { key, value: v };
+  return v;
 }
 
 // ============================================================
@@ -587,10 +599,9 @@ function rebuild() {
       side: THREE.DoubleSide, transparent: true, opacity: 0.72,
     });
     stage.add(new THREE.Mesh(geom, mat));
-
-    // faint wireframe on surface
-    const wfMat = new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.10 });
-    stage.add(new THREE.LineSegments(new THREE.WireframeGeometry(geom), wfMat));
+    // Surface wireframe removed — invisible at opacity 0.10 against the dark
+    // background, and WireframeGeometry on an 80×80 mesh was the dominant
+    // per-frame cost during play (rebuilt at every N/M step).
   }
 
   // ── Floor heatmap ─────────────────────────────────────────
@@ -1069,6 +1080,7 @@ function applyCustom() {
     f: fn, a: xa, b: xb, c: ya, d: yb,
     caption: '',
   };
+  invalidateTrueIntegralCache();
   needsCameraFit = true;
   if (activeKey !== 'custom') {
     document.querySelectorAll('.presets button').forEach(b =>

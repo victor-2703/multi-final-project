@@ -137,6 +137,20 @@
     text-align: center; color: var(--soft); font-size: 12.5px; font-style: italic;
     pointer-events: none; z-index: 4; padding: 0 24px;
   }
+  #firstRunHint {
+    position: absolute; top: 12px; left: 12px;
+    color: var(--gold); font-size: 12.5px; font-weight: 600;
+    pointer-events: none; z-index: 4;
+    background: rgba(14, 17, 22, 0.65); padding: 5px 10px; border-radius: 6px;
+    border: 1px solid var(--gold);
+    animation: pulseHint 2.4s ease-in-out infinite;
+    transition: opacity 0.45s ease-out;
+  }
+  #firstRunHint.hidden { opacity: 0; }
+  @keyframes pulseHint {
+    0%, 100% { transform: translateX(0); }
+    50%      { transform: translateX(-4px); }
+  }
 
   /* Blob experiment footer strip */
   #blob-footer {
@@ -234,6 +248,7 @@
         </div>
       </div>
       <div id="caption"></div>
+      <div id="firstRunHint">← drag the orange dot to move the probe</div>
     </div>
   </div>
 
@@ -500,11 +515,34 @@ function initBlob() {
     const a = (i / NSeg) * 2 * Math.PI;
     blobInitCircle.push({ x: probe.x + BLOB_R0 * Math.cos(a), y: probe.y + BLOB_R0 * Math.sin(a) });
   }
+  blobCenter = { x: probe.x, y: probe.y };
 
   updateBlobCaption();
   updateBlobReadout('');
   document.getElementById('btnBlobPlay').textContent = '▶ play';
   document.getElementById('btnBlobPlay').disabled = false;
+}
+
+// Translate the existing blob dots so they follow the probe during a drag,
+// without re-randomizing their positions. Preserves whatever the user already
+// set up; full reset happens on pointerup via initBlob().
+let _firstRunHintHidden = false;
+function hideFirstRunHint() {
+  if (_firstRunHintHidden) return;
+  const el = document.getElementById('firstRunHint');
+  if (el) { el.classList.add('hidden'); setTimeout(() => el.remove(), 500); }
+  _firstRunHintHidden = true;
+}
+
+let blobCenter = { x: 0, y: 0 };
+function shiftBlobToProbe() {
+  if (blobDone || blobPlaying) return;
+  const dx = probe.x - blobCenter.x;
+  const dy = probe.y - blobCenter.y;
+  if (dx === 0 && dy === 0) return;
+  for (const d of blobDots) { d.x0 += dx; d.y0 += dy; d.x = d.x0; d.y = d.y0; }
+  for (const p of blobInitCircle) { p.x += dx; p.y += dy; }
+  blobCenter = { x: probe.x, y: probe.y };
 }
 
 // ── CONVEX HULL (monotone chain) ──────────────────────────────────────────────
@@ -613,10 +651,17 @@ function showFinalReadout() {
   else if (measuredDiv < -0.05) cls = 'neg';       // rose (negative)
   else                          cls = 'zero';      // green (zero)
 
+  // For zero-divergence presets (rotation, channel) the ratio is ~1 and the
+  // numeric readout reads as "nothing happened". Add a plain-language line so
+  // students see *why* it's zero — the area literally didn't change.
+  const zeroNote = Math.abs(measuredDiv) < 0.05
+    ? `<br><span class="hint">ratio ≈ 1 — area didn't change → div ≈ 0 (the field rearranges fluid without spreading or compressing it).</span>`
+    : '';
+
   updateBlobReadout(
-    `area: π·r₀² = ${r0Str} → ${r1Str} (× ${ratioStr} in ${T} s)<br>` +
-    `measured div ≈ ln(${ratioStr}) / ${T} = ${measuredStr}<br>` +
-    `analytic div at probe = ${analyticStr}`,
+    `initial area = ${r0Str} &nbsp;→&nbsp; final area = ${r1Str} &nbsp;(× ${ratioStr} in ${T} s)<br>` +
+    `measured div ≈ ln(${ratioStr}) / ${T} = <b>${measuredStr}</b><br>` +
+    `analytic div at probe = <b>${analyticStr}</b>${zeroNote}`,
     cls
   );
   updateBlobCaption();
@@ -810,12 +855,21 @@ function drawFieldPane(preset) {
 }
 
 // ── UPDATE OVERLAY ─────────────────────────────────────────────────────────────
+// KaTeX block is identical every frame, so render once at boot and on preset
+// switch only. Re-rendering KaTeX 60×/second is a real jank vector.
+let _overlayFormulaRendered = false;
+function renderOverlayFormulaOnce() {
+  const fmEl = document.getElementById('ovFormula');
+  if (!fmEl) return;
+  renderMath(fmEl, '\\nabla \\cdot \\mathbf{F} = \\dfrac{\\partial P}{\\partial x} + \\dfrac{\\partial Q}{\\partial y}');
+  _overlayFormulaRendered = true;
+}
+
 function updateOverlay(preset) {
   const dv = divAt(preset, probe.x, probe.y);
   const dvStr = prettyNumber(dv);
 
-  const fmEl = document.getElementById('ovFormula');
-  renderMath(fmEl, '\\nabla \\cdot \\mathbf{F} = \\dfrac{\\partial P}{\\partial x} + \\dfrac{\\partial Q}{\\partial y}');
+  if (!_overlayFormulaRendered) renderOverlayFormulaOnce();
 
   document.getElementById('ovF').textContent = preset.fLabel;
   document.getElementById('ovProbe').textContent =
@@ -837,15 +891,20 @@ function updateOverlay(preset) {
 }
 
 // ── RESIZE ─────────────────────────────────────────────────────────────────────
+// Driven by ResizeObserver — never called per-frame from tick(). Reading
+// clientWidth/Height on every rAF forces a layout reflow, which is wasteful
+// and showed up in profiling as a per-frame cost.
 function resize() {
   const w = Math.max(120, paneField.clientWidth);
   const h = Math.max(120, paneField.clientHeight);
   if (canvasField.width !== w || canvasField.height !== h) {
     canvasField.width  = w;
     canvasField.height = h;
+    if (gridData) buildOffscreenHeatmap(canvasField.width, canvasField.height);
   }
-  if (gridData) buildOffscreenHeatmap(canvasField.width, canvasField.height);
 }
+const _ro = new ResizeObserver(() => resize());
+_ro.observe(paneField);
 window.addEventListener('resize', resize);
 
 // ── PROBE DRAGGING ─────────────────────────────────────────────────────────────
@@ -868,12 +927,16 @@ canvasField.addEventListener('pointermove', e => {
                                    cy * (canvasField.height / r.height), canvasField);
   probe.x = Math.max(-DOMAIN, Math.min(DOMAIN, nx));
   probe.y = Math.max(-DOMAIN, Math.min(DOMAIN, ny));
-  // reset blob on drag (don't interrupt, just reinit)
-  initBlob();
+  // Don't re-init blob mid-drag — it would re-randomize dots on every move event.
+  // Just shift the existing dots so they track the probe until the user releases.
+  shiftBlobToProbe();
 });
 canvasField.addEventListener('pointerup', e => {
   probeDown = false;
   try { canvasField.releasePointerCapture(e.pointerId); } catch (_) {}
+  // Re-randomize fresh dots at the final probe location once drag ends.
+  initBlob();
+  hideFirstRunHint();
 });
 
 // ── PRESET SWITCHING ──────────────────────────────────────────────────────────
@@ -994,7 +1057,6 @@ function tick() {
     }
   }
 
-  resize();
   drawFieldPane(preset);
   updateOverlay(preset);
 

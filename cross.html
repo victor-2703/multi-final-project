@@ -225,32 +225,32 @@
 
   <footer>
     <div class="slider-group">
-      <label>aₓ = <b id="lblAx">1.50</b></label>
+      <label>a<sub>x</sub> = <b id="lblAx">1.50</b></label>
       <input type="range" id="slAx" min="-2.5" max="2.5" step="0.05" value="1.5">
     </div>
     <div class="slider-group">
-      <label>a_y = <b id="lblAy">0.80</b></label>
+      <label>a<sub>y</sub> = <b id="lblAy">0.80</b></label>
       <input type="range" id="slAy" min="-2.5" max="2.5" step="0.05" value="0.8">
     </div>
     <div class="slider-group">
-      <label>a_z = <b id="lblAz">0.30</b></label>
+      <label>a<sub>z</sub> = <b id="lblAz">0.30</b></label>
       <input type="range" id="slAz" min="-2.5" max="2.5" step="0.05" value="0.3">
     </div>
     <div class="slider-group">
-      <label>bₓ = <b id="lblBx">0.50</b></label>
+      <label>b<sub>x</sub> = <b id="lblBx">0.50</b></label>
       <input type="range" id="slBx" min="-2.5" max="2.5" step="0.05" value="0.5">
     </div>
     <div class="slider-group">
-      <label>b_y = <b id="lblBy">1.50</b></label>
+      <label>b<sub>y</sub> = <b id="lblBy">1.50</b></label>
       <input type="range" id="slBy" min="-2.5" max="2.5" step="0.05" value="1.5">
     </div>
     <div class="slider-group">
-      <label>b_z = <b id="lblBz">1.20</b></label>
+      <label>b<sub>z</sub> = <b id="lblBz">1.20</b></label>
       <input type="range" id="slBz" min="-2.5" max="2.5" step="0.05" value="1.2">
     </div>
     <div class="footer-btn-group">
       <button class="action" id="btnPlay">▶ Play</button>
-      <button class="action ghost" id="btnPause">⏸ Pause</button>
+      <button class="action ghost" id="btnPause" style="display:none">⏸ Pause</button>
       <button class="action ghost" id="btnResetPlay">↺ Reset</button>
       <select class="speed-select" id="speedSel">
         <option value="0.3">slow</option>
@@ -569,13 +569,18 @@ function rebuild() {
   stage.add(new THREE.Mesh(origG, origM));
 
   // ---- Update overlay ----
-  // KaTeX formula: determinant form
+  // KaTeX formula: determinant form. Only re-render when the string actually
+  // changes — KaTeX DOM rewrite is expensive (~1ms each) and was being called
+  // 60×/second during play.
   const latex = `\\vec{a}\\times\\vec{b}=\\begin{vmatrix}\\vec{i}&\\vec{j}&\\vec{k}\\\\${fmt(a[0])}&${fmt(a[1])}&${fmt(a[2])}\\\\${fmt(b[0])}&${fmt(b[1])}&${fmt(b[2])}\\end{vmatrix}`;
   const fmtEl = document.getElementById('ovFormula');
-  if (window.katex) {
-    try { katex.render(latex, fmtEl, { throwOnError: false, displayMode: true }); }
-    catch (_) { fmtEl.textContent = 'a × b'; }
-  } else { fmtEl.textContent = 'a × b'; }
+  if (fmtEl._lastLatex !== latex) {
+    fmtEl._lastLatex = latex;
+    if (window.katex) {
+      try { katex.render(latex, fmtEl, { throwOnError: false, displayMode: true }); }
+      catch (_) { fmtEl.textContent = 'a × b'; }
+    } else { fmtEl.textContent = 'a × b'; }
+  }
 
   document.getElementById('ovResult').innerHTML = fmtVec(c);
   document.getElementById('ovMag').innerHTML = prettyNumber(magC, 4);
@@ -726,19 +731,27 @@ function stepPlay(timestamp) {
   rebuild();
 }
 
+function setPlayingUI(on) {
+  document.getElementById('btnPlay').style.display  = on ? 'none' : '';
+  document.getElementById('btnPause').style.display = on ? '' : 'none';
+}
+
 document.getElementById('btnPlay').addEventListener('click', () => {
   playing = true;
   playLastTime = null;
+  setPlayingUI(true);
 });
 
 document.getElementById('btnPause').addEventListener('click', () => {
   playing = false;
   playLastTime = null;
+  setPlayingUI(false);
 });
 
 document.getElementById('btnResetPlay').addEventListener('click', () => {
   playing = false;
   playLastTime = null;
+  setPlayingUI(false);
   // Restore current preset's b vector (or generic if no active preset)
   const p = PRESETS[activePreset] || PRESETS.generic;
   vecB = [...p.b];
@@ -755,10 +768,10 @@ document.getElementById('speedSel').addEventListener('change', e => {
 // Auto-pause when user touches any slider while playing
 ['slAx','slAy','slAz','slBx','slBy','slBz'].forEach(id => {
   document.getElementById(id).addEventListener('mousedown', () => {
-    if (playing) { playing = false; playLastTime = null; }
+    if (playing) { playing = false; playLastTime = null; setPlayingUI(false); }
   });
   document.getElementById(id).addEventListener('touchstart', () => {
-    if (playing) { playing = false; playLastTime = null; }
+    if (playing) { playing = false; playLastTime = null; setPlayingUI(false); }
   }, { passive: true });
 });
 

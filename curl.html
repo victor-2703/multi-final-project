@@ -690,28 +690,28 @@ function drawIndicator(curlVal) {
   }
 
   // Arc direction indicator
+  // Note: canvas y grows downward, so a "counter-clockwise" math arc draws as
+  // a clockwise sweep in canvas space if you pass anticlockwise=false. We
+  // want the user to *see* CCW as CCW on screen, so positive curl flips the
+  // anticlockwise flag.
   const absC = Math.abs(curlVal);
   if (absC > 0.05) {
     const arcR = R * 1.22;
     const arcLen = Math.min(Math.PI * 1.4, Math.PI * 0.4 + absC * 0.2);
     const arcColor = curlVal > 0 ? '#ff7eb6' : '#6aa9ff';
+    const startAng = -0.3;
+    const ccw = curlVal > 0;                // visual sweep direction
+    const endAngle = ccw ? (startAng - arcLen) : (startAng + arcLen);
     iCtx.beginPath();
-    if (curlVal > 0) {
-      // CCW — arc from right, going counter-clockwise in canvas coords (which means standard CCW)
-      iCtx.arc(cx, cy, arcR, -0.3, -0.3 + arcLen, false);
-    } else {
-      iCtx.arc(cx, cy, arcR, -0.3, -0.3 + arcLen, false);
-    }
+    iCtx.arc(cx, cy, arcR, startAng, endAngle, ccw);
     iCtx.strokeStyle = arcColor;
     iCtx.lineWidth = 3;
     iCtx.setLineDash([]);
     iCtx.stroke();
-    // Arrowhead at end of arc
-    const endAngle = curlVal > 0 ? (-0.3 + arcLen) : (-0.3 + arcLen);
-    const direction = curlVal > 0 ? 1 : -1;
+    // Arrowhead at end of arc — tangent direction depends on sweep sense.
     const aex = cx + arcR * Math.cos(endAngle);
     const aey = cy + arcR * Math.sin(endAngle);
-    const tangAngle = endAngle + (direction * Math.PI / 2);
+    const tangAngle = endAngle + (ccw ? -Math.PI / 2 : Math.PI / 2);
     iCtx.beginPath();
     iCtx.moveTo(aex, aey);
     iCtx.lineTo(aex - 9 * Math.cos(tangAngle - 0.5), aey - 9 * Math.sin(tangAngle - 0.5));

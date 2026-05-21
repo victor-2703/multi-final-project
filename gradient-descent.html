@@ -238,8 +238,8 @@
   </div>
 
   <footer>
-    <span class="lbl">η (step size) = <b id="lblEta">0.08</b></span>
-    <input type="range" id="sliderEta" min="1" max="30" value="8" title="Learning rate: how far the ball jumps each step">
+    <span class="lbl" title="How far the ball jumps each step. Bigger = faster but can overshoot. (Greek η, also called the learning rate.)">step size = <b id="lblEta">0.08</b></span>
+    <input type="range" id="sliderEta" min="1" max="30" value="8" title="How far the ball jumps each step. Bigger = faster but can overshoot.">
     <span class="lbl">speed = <b id="lblSpeed">30</b> steps/sec</span>
     <input type="range" id="sliderSpeed" min="5" max="60" value="30" title="Steps per second">
     <div class="footer-actions">
@@ -558,6 +558,7 @@ function rebuild() {
 
   const preset = PRESETS[activeKey];
   sampled = sampleSurface(preset.f);
+  _insetBgKey = null;   // invalidate cached inset background — drawInset will rebuild
 
   buildSurface(sampled);
   buildGroundGrid(sampled.zMin);
@@ -788,41 +789,49 @@ function worldToInset(x, y) {
   return [px, py];
 }
 
-function drawInset() {
+// Offscreen-cached heatmap + contour background. The heatmap depends only on
+// the surface (zMin/zMax/grid), NOT on the ball position. We render it once
+// per preset/dimension change and `drawImage` the cached canvas every frame.
+// Previously drawInset was building a fresh 200×150 ImageData (30k pixels) and
+// running marching squares on a 79×79×10-level grid (62k cells) on EVERY ball
+// step — at 60 steps/sec that was a guaranteed jank vector.
+const insetBgCanvas = document.createElement('canvas');
+let _insetBgKey = null;
+
+function buildInsetBg() {
   if (!sampled) return;
   const { xs, ys, grid, zMin, zMax } = sampled;
   const Nx = xs.length, Ny = ys.length;
   const W = insetCanvas.width, H = insetCanvas.height;
+  insetBgCanvas.width = W;
+  insetBgCanvas.height = H;
+  const bg = insetBgCanvas.getContext('2d');
 
-  // Background
-  insetCtx.fillStyle = '#0c0f14';
-  insetCtx.fillRect(0, 0, W, H);
+  bg.fillStyle = '#0c0f14';
+  bg.fillRect(0, 0, W, H);
 
-  // Height heatmap (per-pixel via ImageData for speed)
-  const img = insetCtx.createImageData(W, H);
+  // Height heatmap (per-pixel via ImageData)
+  const img = bg.createImageData(W, H);
   const zSpan = Math.max(1e-9, zMax - zMin);
   const [lo, hi] = DOMAIN;
   const span = hi - lo;
-  // Parse gradient stops into RGB
-  function hexToRgb(hex) {
+  const hexToRgb = (hex) => {
     const n = parseInt(hex.slice(1), 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  }
+  };
   const GRADS = GRAD_STOPS.map(hexToRgb);
-  function sampleGrad(t) {
+  const sampleGrad = (t) => {
     t = Math.max(0, Math.min(1, t));
     const n = GRADS.length - 1;
     const seg = t * n;
     const i = Math.min(n - 1, Math.floor(seg));
     const f = seg - i;
     return GRADS[i].map((c, k) => Math.round(c + (GRADS[i + 1][k] - c) * f));
-  }
-  // Bilinear interp on grid
+  };
   for (let py = 0; py < H; py++) {
     for (let px = 0; px < W; px++) {
       const wx = lo + (px / W) * span;
       const wy = hi - (py / H) * span;
-      // find grid cell
       const dx = (xs[1] - xs[0]);
       const dy = (ys[1] - ys[0]);
       let gi = Math.floor((wx - xs[0]) / dx);
@@ -841,12 +850,12 @@ function drawInset() {
       img.data[idx+3] = 255;
     }
   }
-  insetCtx.putImageData(img, 0, 0);
+  bg.putImageData(img, 0, 0);
 
-  // Contour lines via marching squares (simple)
+  // Contour lines via marching squares
   const NLEVELS = 10;
-  insetCtx.strokeStyle = 'rgba(106,169,255,0.4)';
-  insetCtx.lineWidth = 0.8;
+  bg.strokeStyle = 'rgba(106,169,255,0.4)';
+  bg.lineWidth = 0.8;
   for (let k = 0; k < NLEVELS; k++) {
     const c = zMin + (zMax - zMin) * (k + 0.5) / NLEVELS;
     for (let j = 0; j < Ny - 1; j++) {
@@ -867,10 +876,10 @@ function drawInset() {
         const seg = (p, q) => {
           const [px0, py0] = worldToInset(p[0], p[1]);
           const [px1, py1] = worldToInset(q[0], q[1]);
-          insetCtx.beginPath();
-          insetCtx.moveTo(px0, py0);
-          insetCtx.lineTo(px1, py1);
-          insetCtx.stroke();
+          bg.beginPath();
+          bg.moveTo(px0, py0);
+          bg.lineTo(px1, py1);
+          bg.stroke();
         };
         switch (code) {
           case 1: case 14: if (l2 && b2) seg(l2, b2); break;
@@ -887,6 +896,15 @@ function drawInset() {
       }
     }
   }
+  _insetBgKey = `${activeKey}|${W}x${H}`;
+}
+
+function drawInset() {
+  if (!sampled) return;
+  const W = insetCanvas.width, H = insetCanvas.height;
+  const key = `${activeKey}|${W}x${H}`;
+  if (_insetBgKey !== key) buildInsetBg();
+  insetCtx.drawImage(insetBgCanvas, 0, 0);
 
   // Trail on inset
   if (trail.length >= 2) {
@@ -1119,17 +1137,9 @@ withKaTeX(() => {
   renderOverlayMath();
 });
 
-// Also re-render on preset change (formula changes)
-const origRebuild = rebuild;
-// Wrap rebuild to also re-render math
-const _rebuild = rebuild;
-function rebuildWithMath() {
-  _rebuild();
-  withKaTeX(renderOverlayMath);
-}
-// Override preset clicks to use rebuildWithMath — already handled above since
-// rebuild() itself calls drawInset & updateOverlay. We only need KaTeX re-render.
-// Patch: call renderOverlayMath after rebuild finishes (via microtask).
+// Re-render the KaTeX formula on preset change (the preset's primary click
+// handler runs first and updates activeKey + calls rebuild; this second
+// listener picks up after activeKey is current and refreshes the formula).
 document.querySelectorAll('.presets button').forEach(btn => {
   btn.addEventListener('click', () => { withKaTeX(renderOverlayMath); });
 });

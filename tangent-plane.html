@@ -304,7 +304,7 @@
     <input type="range" id="sliderA" min="-2500" max="2500" value="0" step="5">
     <span class="lbl">b = <b id="lblB">0.00</b></span>
     <input type="range" id="sliderB" min="-2500" max="2500" value="0" step="5">
-    <span class="lbl">ε neighborhood = <b id="lblEps">0.10</b></span>
+    <span class="lbl" title="Drag to grow or shrink the green ‘error tube’ — how big a region around the probe the plane has to approximate.">error radius ε = <b id="lblEps">0.10</b></span>
     <input type="range" id="sliderEps" min="0" max="500" value="100" step="5">
     <span class="lbl"></span>
     <span></span>
@@ -324,8 +324,8 @@
 </div>
 
 <!-- Floating labels for fx/fy rail tips -->
-<span class="label3d blue" id="lblFx" style="opacity:0">fₓ = —</span>
-<span class="label3d rose" id="lblFy" style="opacity:0">f_y = —</span>
+<span class="label3d blue" id="lblFx" style="opacity:0">f<sub>x</sub> = —</span>
+<span class="label3d rose" id="lblFy" style="opacity:0">f<sub>y</sub> = —</span>
 
 <script type="importmap">
 {
@@ -464,6 +464,12 @@ scene.add(camera);  // required so camera-parented light moves with camera
 
 const stage = new THREE.Group();
 scene.add(stage);
+// Surface lives in its own group so we can cache the 80×80 mesh across rebuilds
+// (it only depends on the active preset, not on the probe). orbit-play used to
+// rebuild this mesh ~60×/sec, which was the dominant per-frame cost.
+const surfaceGroup = new THREE.Group();
+scene.add(surfaceGroup);
+let _surfaceCacheKey = null;
 
 function disposeGroup(g) {
   while (g.children.length) {
@@ -665,8 +671,10 @@ function buildErrorTube(f, a, b, eps) {
   const halfW = 2.2;
   const pts = [];
   const fab = f(a, b);
-  const fx_ = partial(f, 'x', a, b);
-  const fy_ = partial(f, 'y', a, b);
+  // Reuse the partials rebuild() just computed instead of re-running two more
+  // central-diff samples here. Saves ~4 extra f() evals per slider input.
+  const fx_ = fx_cached;
+  const fy_ = fy_cached;
 
   for (let j = 0; j <= EPOINTS; j++) {
     for (let i = 0; i <= EPOINTS; i++) {
@@ -817,6 +825,8 @@ function buildProbeSphere(a, b, fab) {
 // =============================================================================
 // MAIN REBUILD
 // =============================================================================
+function invalidateSurfaceCache() { _surfaceCacheKey = null; }
+
 function rebuild() {
   disposeGroup(stage);
 
@@ -830,21 +840,23 @@ function rebuild() {
   fx_cached = fx;
   fy_cached = fy;
 
-  // 1. Surface mesh
-  if (!hideSurface) {
-    const { geom, zMin, zMax } = buildSurfaceMesh(f);
-    const surfMat = new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: 0.65, metalness: 0.05,
-      side: THREE.DoubleSide, transparent: true, opacity: 0.72,
-    });
-    stage.add(new THREE.Mesh(geom, surfMat));
-
-    // Faint wireframe
-    const wfMat = new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.14 });
-    stage.add(new THREE.LineSegments(new THREE.WireframeGeometry(geom), wfMat));
-
-    // Ground grid
-    stage.add(buildGroundGrid(zMin));
+  // 1. Surface mesh — only rebuild when preset / hide-toggle actually changes.
+  //    During orbit-play this used to rebuild an 80×80 mesh + normals every
+  //    frame.
+  const surfKey = `${activeKey}|${hideSurface ? 'hidden' : 'shown'}`;
+  if (_surfaceCacheKey !== surfKey) {
+    disposeGroup(surfaceGroup);
+    if (!hideSurface) {
+      const { geom, zMin, zMax } = buildSurfaceMesh(f);
+      const surfMat = new THREE.MeshStandardMaterial({
+        vertexColors: true, roughness: 0.65, metalness: 0.05,
+        side: THREE.DoubleSide, transparent: true, opacity: 0.72,
+      });
+      surfaceGroup.add(new THREE.Mesh(geom, surfMat));
+      // Ground grid
+      surfaceGroup.add(buildGroundGrid(zMin));
+    }
+    _surfaceCacheKey = surfKey;
   }
 
   // 2. Tangent plane square
@@ -1057,33 +1069,57 @@ document.getElementById('btnReset').addEventListener('click', () => {
   frameCamera(zMin, zMax);
 });
 
-// Click on canvas → raycast to surface, move probe
+// Click on canvas → raycast against the actual surface z = f(x,y) and move
+// the probe to that point. We march the camera ray and find a sign change in
+// `z_ray - f(x_ray, y_ray)`, then bisect. This is robust regardless of the
+// probe's current height (the previous version intersected only the
+// horizontal plane at the probe's z, which made far clicks jump to the wrong
+// spot when the surface was tall).
 canvas.addEventListener('click', e => {
   const rect = canvas.getBoundingClientRect();
   const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
   const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
-  // Cast a ray and intersect with a virtual z=f(x,y) by approximate grid search
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera);
-
-  // Sample the ray until it hits a z=0 plane roughly at the center to get x,y
-  // More robustly: find where the ray intersects z = fab plane at probe vicinity
-  // Simple approach: intersect with the horizontal plane z = f(probe)
+  const ray = raycaster.ray;
   const f = PRESETS[activeKey].f;
-  const probeZ = f(probeA, probeB);
-  const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -probeZ);
-  const hit = new THREE.Vector3();
-  if (raycaster.ray.intersectPlane(plane, hit)) {
-    if (Math.abs(hit.x) <= DOMAIN && Math.abs(hit.y) <= DOMAIN) {
-      probeA = Math.max(-2.5, Math.min(2.5, hit.x));
-      probeB = Math.max(-2.5, Math.min(2.5, hit.y));
-      document.getElementById('sliderA').value = Math.round(probeA * 1000);
-      document.getElementById('sliderB').value = Math.round(probeB * 1000);
-      document.getElementById('lblA').textContent = probeA.toFixed(2);
-      document.getElementById('lblB').textContent = probeB.toFixed(2);
-      rebuild();
+
+  // Sample along the ray; find the first t where the ray crosses below f.
+  const STEPS = 120;
+  const T_MAX = 50;
+  const sample = new THREE.Vector3();
+  const evalAt = (t) => {
+    sample.copy(ray.origin).addScaledVector(ray.direction, t);
+    return { x: sample.x, y: sample.y, z: sample.z, gap: sample.z - f(sample.x, sample.y) };
+  };
+  let prev = evalAt(0.01);
+  let hit = null;
+  for (let i = 1; i <= STEPS; i++) {
+    const t = (i / STEPS) * T_MAX;
+    const cur = evalAt(t);
+    if (Math.abs(cur.x) <= DOMAIN && Math.abs(cur.y) <= DOMAIN &&
+        prev.gap * cur.gap < 0) {
+      // Sign change → bisect.
+      let lo = (i - 1) / STEPS * T_MAX, hi = t;
+      for (let k = 0; k < 18; k++) {
+        const mid = (lo + hi) / 2;
+        const m = evalAt(mid);
+        if (prev.gap * m.gap < 0) hi = mid; else { lo = mid; prev = m; }
+      }
+      hit = evalAt((lo + hi) / 2);
+      break;
     }
+    prev = cur;
+  }
+  if (hit && Math.abs(hit.x) <= DOMAIN && Math.abs(hit.y) <= DOMAIN) {
+    probeA = Math.max(-2.5, Math.min(2.5, hit.x));
+    probeB = Math.max(-2.5, Math.min(2.5, hit.y));
+    document.getElementById('sliderA').value = Math.round(probeA * 1000);
+    document.getElementById('sliderB').value = Math.round(probeB * 1000);
+    document.getElementById('lblA').textContent = probeA.toFixed(2);
+    document.getElementById('lblB').textContent = probeB.toFixed(2);
+    rebuild();
   }
 });
 
@@ -1148,6 +1184,9 @@ function applyCustom() {
     activeKey = 'custom';
     document.getElementById('customForm').classList.add('shown');
   }
+  // The cache key only sees activeKey, so when the user re-applies a custom
+  // expression while already on 'custom', force a surface rebuild.
+  invalidateSurfaceCache();
   initialCamera = false;
   rebuild();
   let zMin = Infinity, zMax = -Infinity;
