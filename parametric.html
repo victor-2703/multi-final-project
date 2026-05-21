@@ -109,6 +109,7 @@
     border-top: 1px solid var(--pill-border);
     flex-wrap: wrap;
   }
+  .play-controls { display: flex; gap: 8px; align-items: center; grid-column: 7; }
   footer .lbl { color: var(--soft); font-size: 13px; white-space: nowrap; }
   footer .lbl b { color: var(--ink); font-family: "Courier New", monospace; font-weight: normal; }
   footer .actions { display: flex; gap: 8px; grid-column: 7; }
@@ -125,6 +126,12 @@
   }
   button.action.ghost:hover { color: var(--ink); border-color: var(--gold); }
   button.action.toggle-on { background: var(--blue); }
+  .speed-select {
+    background: var(--pill); color: var(--ink);
+    border: 1px solid var(--pill-border); border-radius: 14px;
+    padding: 6px 10px; font-family: inherit; font-size: 12px;
+    cursor: pointer; outline: none;
+  }
   input[type=range] {
     -webkit-appearance: none; appearance: none;
     width: 100%; height: 4px; background: #23272d;
@@ -185,7 +192,15 @@
     <input type="range" id="sliderV" min="0" max="1000" value="400">
     <span class="lbl">density = <b id="lblDensity">40</b></span>
     <input type="range" id="sliderDensity" min="8" max="80" value="40">
-    <div class="actions">
+    <div class="play-controls">
+      <button class="action" id="btnPlay">▶ play</button>
+      <button class="action ghost" id="btnPause">⏸ pause</button>
+      <button class="action ghost" id="btnPlayReset">↺ reset</button>
+      <select class="speed-select" id="speedSel">
+        <option value="10">slow</option>
+        <option value="6" selected>normal</option>
+        <option value="3">fast</option>
+      </select>
       <button class="action ghost" id="btnWireframe">wireframe on</button>
       <button class="action ghost" id="btnSolid">solid on</button>
       <button class="action ghost" id="btnReset">↺ reset view</button>
@@ -301,6 +316,35 @@ let useCustomDensity = false;
 // probe in normalized [0,1] coords (mapped to u/v range per preset)
 let probeNormU = 0.40;
 let probeNormV = 0.40;
+
+// =============================================================================
+// PLAY STATE — serpentine sweep
+// =============================================================================
+let playing = false;
+let playLastTime = null;  // performance.now() of last rAF tick during play
+let sweepDuration = 6;    // seconds for one full traversal (set by speed dropdown)
+
+// Serpentine cursor: sweeps u across [0,1], then bumps v up by 1/8 and reverses, etc.
+// We store elapsed time and derive (normU, normV) from it.
+// Total time = sweepDuration seconds covers the full raster scan.
+// The raster has 9 rows (v goes from 0 to 1 in 8 steps of 1/8 each).
+const N_SWEEP_ROWS = 8;  // number of v increments → 9 lines total (rows 0..8)
+
+// Convert elapsed time [0, sweepDuration] → (normU, normV)
+function sweepPosFromTime(t) {
+  const totalDuration = sweepDuration;
+  const frac = Math.min(t / totalDuration, 1.0);
+  // Total "distance" = N_SWEEP_ROWS+1 rows, each width 1 in u
+  const totalWidth = N_SWEEP_ROWS + 1;
+  const pos = frac * totalWidth;          // in [0, totalWidth]
+  const row = Math.min(Math.floor(pos), N_SWEEP_ROWS); // 0..N_SWEEP_ROWS
+  const rowFrac = pos - row;              // 0..1 within the row
+  const normV = row / N_SWEEP_ROWS;       // v in [0, 1]
+  const normU = (row % 2 === 0) ? rowFrac : 1.0 - rowFrac;  // serpentine
+  return { normU, normV };
+}
+
+let sweepElapsed = 0;  // accumulated play time in seconds
 
 // =============================================================================
 // THREE.JS SETUP
@@ -705,7 +749,33 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 
-function tick() {
+function tick(now) {
+  // Advance serpentine sweep
+  if (playing) {
+    if (playLastTime === null) playLastTime = now;
+    const dt = Math.min((now - playLastTime) / 1000, 0.1);  // seconds, capped to avoid jumps after tab hide
+    playLastTime = now;
+    sweepElapsed += dt;
+
+    if (sweepElapsed >= sweepDuration) {
+      // Reached the end — stop at final position
+      sweepElapsed = sweepDuration;
+      playing = false;
+      playLastTime = null;
+      syncPlayButtons();
+    }
+
+    const { normU, normV } = sweepPosFromTime(sweepElapsed);
+    probeNormU = normU;
+    probeNormV = normV;
+
+    // Sync slider handles + labels
+    document.getElementById('sliderU').value = Math.round(probeNormU * 1000);
+    document.getElementById('sliderV').value = Math.round(probeNormV * 1000);
+    syncSliderLabels();
+    updateProbe();
+  }
+
   controls.update();
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
@@ -725,11 +795,13 @@ function syncSliderLabels() {
 }
 
 document.getElementById('sliderU').addEventListener('input', e => {
+  if (playing) { playing = false; playLastTime = null; syncPlayButtons(); }
   probeNormU = +e.target.value / 1000;
   syncSliderLabels();
   updateProbe();
 });
 document.getElementById('sliderV').addEventListener('input', e => {
+  if (playing) { playing = false; playLastTime = null; syncPlayButtons(); }
   probeNormV = +e.target.value / 1000;
   syncSliderLabels();
   updateProbe();
@@ -759,10 +831,55 @@ document.getElementById('btnReset').addEventListener('click', resetView);
 syncToggleButtons();
 
 // =============================================================================
+// PLAY / PAUSE / RESET CONTROLS
+// =============================================================================
+function syncPlayButtons() {
+  const btnPlay  = document.getElementById('btnPlay');
+  const btnPause = document.getElementById('btnPause');
+  btnPlay.textContent  = playing ? '▶ playing…' : '▶ play';
+  btnPause.classList.toggle('toggle-on', playing);
+}
+
+document.getElementById('btnPlay').addEventListener('click', () => {
+  if (!playing) {
+    // If sweep is done, restart from beginning
+    if (sweepElapsed >= sweepDuration) sweepElapsed = 0;
+    playing = true;
+    playLastTime = null;
+    syncPlayButtons();
+  }
+});
+
+document.getElementById('btnPause').addEventListener('click', () => {
+  playing = !playing;
+  playLastTime = null;
+  syncPlayButtons();
+});
+
+document.getElementById('btnPlayReset').addEventListener('click', () => {
+  playing = false;
+  playLastTime = null;
+  sweepElapsed = 0;
+  probeNormU = 0.5;
+  probeNormV = 0.5;
+  document.getElementById('sliderU').value = 500;
+  document.getElementById('sliderV').value = 500;
+  syncSliderLabels();
+  updateProbe();
+  syncPlayButtons();
+});
+
+document.getElementById('speedSel').addEventListener('change', e => {
+  sweepDuration = +e.target.value;
+});
+
+// =============================================================================
 // PRESETS
 // =============================================================================
 document.querySelectorAll('.presets button').forEach(btn => {
   btn.addEventListener('click', () => {
+    // Pause any active sweep on preset change
+    if (playing) { playing = false; playLastTime = null; sweepElapsed = 0; syncPlayButtons(); }
     activeKey = btn.dataset.preset;
     document.querySelectorAll('.presets button').forEach(b => b.classList.toggle('active', b === btn));
     probeNormU = 0.40;
@@ -828,6 +945,7 @@ document.querySelectorAll('.presets button').forEach(btn => {
 rebuild();
 resize();
 syncSliderLabels();
+syncPlayButtons();
 tick();
 
 // Debugging hooks

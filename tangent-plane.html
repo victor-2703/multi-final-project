@@ -169,6 +169,12 @@
   }
   button.action.ghost:hover { color: var(--ink); border-color: var(--gold); }
   button.action.toggle-active { background: var(--blue); color: #fff; }
+  .speed-select {
+    background: var(--pill); color: var(--ink);
+    border: 1px solid var(--pill-border); border-radius: 14px;
+    padding: 6px 10px; font-family: inherit; font-size: 12px;
+    cursor: pointer; outline: none;
+  }
   input[type=range] {
     -webkit-appearance: none; appearance: none;
     width: 100%; height: 4px; background: #23272d;
@@ -303,6 +309,14 @@
     <span class="lbl"></span>
     <span></span>
     <div class="actions">
+      <button class="action" id="btnPlay">▶ play</button>
+      <button class="action ghost" id="btnPause">⏸ pause</button>
+      <button class="action ghost" id="btnOrbitReset">↺ reset</button>
+      <select class="speed-select" id="speedSel">
+        <option value="10">slow</option>
+        <option value="5" selected>normal</option>
+        <option value="2.5">fast</option>
+      </select>
       <button class="action ghost" id="btnHideSurface">hide surface</button>
       <button class="action ghost" id="btnReset">↺ reset view</button>
     </div>
@@ -724,6 +738,52 @@ let fx_cached = 0;
 let fy_cached = 0;
 
 // =============================================================================
+// ORBIT PLAY STATE
+// =============================================================================
+let orbitPlaying  = false;
+let orbitPeriod   = 5;        // seconds for one full circle (set by speed dropdown)
+const ORBIT_R     = 1.5;      // radius in xy
+let orbitT        = 0;        // accumulated time in seconds
+let orbitLastMs   = null;     // performance.now() at last frame
+
+// Default probe positions per preset (mirrors the preset-click handler)
+const PRESET_DEFAULTS = {
+  bowl:   [1.0,  0.5],
+  sine:   [0.8, -0.4],
+  saddle: [0.0,  0.0],
+  cliff:  [0.2,  0.5],
+  custom: [0.5,  0.5],
+};
+
+function orbitStop() {
+  orbitPlaying = false;
+  orbitLastMs  = null;
+  document.getElementById('btnPlay').classList.remove('toggle-active');
+}
+
+function setProbeFromOrbit(a, b) {
+  probeA = a;
+  probeB = b;
+  document.getElementById('sliderA').value = Math.round(a * 1000);
+  document.getElementById('sliderB').value = Math.round(b * 1000);
+  document.getElementById('lblA').textContent = a.toFixed(2);
+  document.getElementById('lblB').textContent = b.toFixed(2);
+}
+
+function stepOrbit(nowMs) {
+  if (!orbitPlaying) return;
+  if (orbitLastMs === null) { orbitLastMs = nowMs; return; }
+  const dt = Math.min((nowMs - orbitLastMs) / 1000, 0.1);  // clamp to 100ms to survive tab-hide
+  orbitLastMs = nowMs;
+  orbitT += dt;
+  const frac = orbitT / orbitPeriod;  // 0→1 per revolution
+  const a = ORBIT_R * Math.cos(2 * Math.PI * frac);
+  const b = ORBIT_R * Math.sin(2 * Math.PI * frac);
+  setProbeFromOrbit(a, b);
+  rebuild();
+}
+
+// =============================================================================
 // GROUND GRID
 // =============================================================================
 function buildGroundGrid(zBottom) {
@@ -909,7 +969,8 @@ function placeLabel(lbl, worldVec) {
   lbl.style.opacity = '1';
 }
 
-function tick() {
+function tick(nowMs) {
+  stepOrbit(nowMs);
   controls.update();
   renderer.render(scene, camera);
   // Float labels
@@ -937,6 +998,37 @@ document.getElementById('sliderEps').addEventListener('input', e => {
   document.getElementById('lblEps').textContent = epsilonVal.toFixed(3);
   rebuild();
 });
+
+// ── Orbit play / pause / reset ────────────────────────────────────────────────
+document.getElementById('btnPlay').addEventListener('click', () => {
+  orbitPlaying = true;
+  orbitLastMs  = null;  // will be initialized on first tick
+  document.getElementById('btnPlay').classList.add('toggle-active');
+});
+
+document.getElementById('btnPause').addEventListener('click', () => {
+  orbitStop();
+});
+
+document.getElementById('btnOrbitReset').addEventListener('click', () => {
+  orbitStop();
+  orbitT = 0;
+  const [da, db] = PRESET_DEFAULTS[activeKey] ?? [0.5, 0.5];
+  setProbeFromOrbit(da, db);
+  rebuild();
+});
+
+document.getElementById('speedSel').addEventListener('change', e => {
+  orbitPeriod = +e.target.value;
+});
+
+// Slider drag during play → auto-pause
+['sliderA', 'sliderB'].forEach(id => {
+  document.getElementById(id).addEventListener('mousedown', () => orbitStop());
+  document.getElementById(id).addEventListener('touchstart', () => orbitStop(), { passive: true });
+});
+
+// ── End orbit controls ────────────────────────────────────────────────────────
 
 // Hide surface toggle
 const btnHideSurface = document.getElementById('btnHideSurface');
@@ -998,6 +1090,7 @@ canvas.addEventListener('click', e => {
 // Preset buttons
 document.querySelectorAll('.presets button').forEach(btn => {
   btn.addEventListener('click', () => {
+    orbitStop();   // pause orbit on preset switch
     activeKey = btn.dataset.preset;
     document.querySelectorAll('.presets button').forEach(b => b.classList.toggle('active', b === btn));
     document.getElementById('customForm').classList.toggle('shown', activeKey === 'custom');

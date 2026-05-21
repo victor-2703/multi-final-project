@@ -24,13 +24,13 @@
     font-family: Georgia, "Source Serif Pro", serif;
     overflow: hidden;
   }
-  #app { display: grid; grid-template-rows: auto auto 1fr auto; height: 100%; }
-  /* Pin children explicitly. When #customForm is display:none, auto-placement
-     would shift the 1fr track onto footer, squashing scene-wrap to 1px. */
+  #app { display: grid; grid-template-rows: auto auto 1fr auto auto; height: 100%; }
+  /* Pin children explicitly so toggling #customForm doesn't shift scene-wrap */
   #app > header      { grid-row: 1; }
   #app > #customForm { grid-row: 2; }
   #app > #scene-wrap { grid-row: 3; min-height: 0; }
-  #app > footer      { grid-row: 4; }
+  #app > #blob-footer { grid-row: 4; }
+  #app > footer      { grid-row: 5; }
 
   header {
     display: flex; align-items: center; justify-content: space-between;
@@ -79,11 +79,11 @@
   #customHelp  { color: var(--soft); font-size: 11px; font-style: italic; flex-basis: 100%; }
   #customHelp b { color: var(--ink); font-weight: normal; font-family: "Courier New", monospace; }
 
-  #scene-wrap { display: flex; flex-direction: row; min-height: 0; position: relative; }
+  /* Single pane, full width */
+  #scene-wrap { display: flex; min-height: 0; position: relative; }
   .pane {
     position: relative; flex: 1 1 0; min-width: 0; overflow: hidden;
   }
-  .pane + .pane { border-left: 1px solid var(--pill-border); }
   .pane canvas { display: block; width: 100% !important; height: 100% !important; cursor: crosshair; }
   .pane-label {
     position: absolute; top: 14px; left: 16px;
@@ -138,6 +138,32 @@
     pointer-events: none; z-index: 4; padding: 0 24px;
   }
 
+  /* Blob experiment footer strip */
+  #blob-footer {
+    padding: 8px 24px; border-top: 1px solid var(--pill-border);
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    background: rgba(255,209,102,0.03);
+  }
+  #blob-caption {
+    font-size: 13px; color: var(--soft); font-style: italic; flex: 1 1 200px;
+  }
+  #blob-caption b { color: var(--ink); font-style: normal; }
+  #blob-readout {
+    font-family: "Courier New", monospace; font-size: 12.5px;
+    line-height: 1.6; color: var(--gold);
+    flex: 1 1 260px;
+  }
+  #blob-readout.neg { color: var(--rose); }
+  #blob-readout.zero { color: #9acd7e; }
+
+  /* Blob play controls */
+  .blob-controls { display: flex; align-items: center; gap: 8px; }
+  .blob-controls select {
+    background: var(--pill); color: var(--soft);
+    border: 1px solid var(--pill-border); border-radius: 10px;
+    padding: 5px 10px; font-family: inherit; font-size: 12px; cursor: pointer;
+  }
+
   footer {
     padding: 10px 24px; display: flex; gap: 12px; flex-wrap: wrap;
     align-items: center; border-top: 1px solid var(--pill-border);
@@ -150,17 +176,13 @@
     cursor: pointer; transition: transform 0.1s, background 0.15s;
   }
   button.action:hover { background: #ffe199; transform: translateY(-1px); }
+  button.action:disabled { opacity: 0.45; cursor: default; transform: none; }
   button.action.ghost {
     background: transparent; color: var(--soft);
     border: 1px solid var(--pill-border);
   }
   button.action.ghost:hover { color: var(--ink); border-color: var(--gold); }
   .footer-hint { color: var(--soft); font-size: 12.5px; font-style: italic; }
-
-  @media (max-width: 900px) {
-    #scene-wrap { flex-direction: column; }
-    .pane + .pane { border-left: none; border-top: 1px solid var(--pill-border); }
-  }
 </style>
 </head>
 <body>
@@ -192,10 +214,9 @@
   </div>
 
   <div id="scene-wrap">
-    <!-- LEFT: vector field + divergence heatmap -->
     <div class="pane" id="paneField">
       <canvas id="canvasField"></canvas>
-      <div class="pane-label">vector field · divergence heatmap</div>
+      <div class="pane-label">vector field · divergence heatmap · drag orange dot</div>
       <div class="overlay" id="overlayLeft">
         <h2><b>Divergence · ∇ · F</b></h2>
         <div class="formula" id="ovFormula"></div>
@@ -209,43 +230,38 @@
           <div><span class="swatch" style="background: #c0392b;"></span>red = positive (source / outflow)</div>
           <div><span class="swatch" style="background: #2471a3;"></span>blue = negative (sink / inflow)</div>
           <div><span class="swatch" style="background: #3a3f49;"></span>gray = zero (incompressible)</div>
-          <div style="margin-top:4px; font-style:italic;">drag orange dot · see divergence change</div>
+          <div style="margin-top:4px; font-style:italic;">drag orange dot · press ▶ play to run blob</div>
         </div>
       </div>
       <div id="caption"></div>
     </div>
+  </div>
 
-    <!-- RIGHT: fluid patch animation -->
-    <div class="pane" id="panePatch">
-      <canvas id="canvasPatch"></canvas>
-      <div class="pane-label">fluid patch · watch area grow or shrink</div>
-      <div class="overlay" id="overlayRight">
-        <h2 style="font-size:14px;"><b>What divergence means</b></h2>
-        <div style="color:var(--soft); font-size:12px; line-height:1.6; margin-top:4px;">
-          Watch the orange dots — they start inside a disk and drift with the flow.<br><br>
-          <b style="color:var(--ink);">Source (red zone):</b> dots scatter outward.<br>
-          <b style="color:var(--ink);">Sink (blue zone):</b> dots converge inward.<br>
-          <b style="color:var(--ink);">Zero divergence:</b> area stays the same, but the patch may rotate or shear.
-        </div>
-        <div style="margin-top:8px; font-size:11px; color:var(--soft); font-style:italic;">
-          Restarts when you move the probe.
-        </div>
-      </div>
+  <!-- Blob experiment strip -->
+  <div id="blob-footer">
+    <div class="blob-controls">
+      <button class="action" id="btnBlobPlay">▶ play</button>
+      <button class="action ghost" id="btnBlobReset">↺ reset</button>
+      <select id="blobDuration">
+        <option value="0.8">0.8 s</option>
+        <option value="1.5" selected>1.5 s</option>
+        <option value="3.0">3.0 s</option>
+      </select>
     </div>
+    <div id="blob-caption">Click <b>▶ play</b> to release the dots. They'll flow with the field for 1.5 seconds.</div>
+    <div id="blob-readout"></div>
   </div>
 
   <footer>
     <button class="action ghost" id="btnResetProbe">↺ reset probe</button>
-    <button class="action ghost" id="btnRestartFluid">↻ restart fluid</button>
-    <button class="action" id="btnPlayPause">⏸ pause</button>
-    <span class="footer-hint" id="footerHint">Probe: drag the orange dot on the left.</span>
+    <span class="footer-hint" id="footerHint">Probe: drag the orange dot.</span>
   </footer>
 
 </div>
 
 <script type="module">
 // =============================================================================
-// DIVERGENCE EXPLORER — vanilla JS, plain 2D canvas (no Three.js needed here)
+// DIVERGENCE EXPLORER — vanilla JS, plain 2D canvas
 // =============================================================================
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -333,8 +349,8 @@ const PRESETS = {
     latex: '\\mathbf{F} = \\dfrac{(x,\\,y)}{x^2+y^2+0.3}',
     P: (x, y) => x / (x * x + y * y + 0.3),
     Q: (x, y) => y / (x * x + y * y + 0.3),
-    divAnalytic: null, // uses numeric
-    caption: 'Strong source near the origin, weaker flow further out. Watch the red patch shrink as you move the probe outward.',
+    divAnalytic: null,
+    caption: 'Strong source near the origin, weaker flow further out. Watch the blob grow near center.',
   },
   custom: {
     label: 'Custom',
@@ -362,7 +378,6 @@ function divAt(preset, x, y) {
 }
 
 // ── HEATMAP SAMPLING ─────────────────────────────────────────────────────────
-// Returns a Float32Array of divergence values on a GRID_N × GRID_N lattice
 const GRID_N = 200;
 function buildDivGrid(preset) {
   const vals = new Float32Array(GRID_N * GRID_N);
@@ -380,27 +395,10 @@ function buildDivGrid(preset) {
   return { vals, mn, mx };
 }
 
-// Bilinear interpolation on divGrid
-function divBilerp(gridData, x, y) {
-  const { vals } = gridData;
-  const u = (x + DOMAIN) / (2 * DOMAIN) * (GRID_N - 1);
-  const v = (y + DOMAIN) / (2 * DOMAIN) * (GRID_N - 1);
-  const i = Math.max(0, Math.min(GRID_N - 2, Math.floor(u)));
-  const j = Math.max(0, Math.min(GRID_N - 2, Math.floor(v)));
-  const fu = u - i, fv = v - j;
-  const v00 = vals[j * GRID_N + i],     v10 = vals[j * GRID_N + (i + 1)];
-  const v01 = vals[(j + 1) * GRID_N + i], v11 = vals[(j + 1) * GRID_N + (i + 1)];
-  return (1 - fu) * (1 - fv) * v00 + fu * (1 - fv) * v10 +
-         (1 - fu) * fv * v01 + fu * fv * v11;
-}
-
 // ── HEATMAP IMAGEDATA ─────────────────────────────────────────────────────────
-// Diverging colormap: deep blue (most negative) → dark gray (zero) → deep red (most positive)
 function divColor(t, r, g, b) {
-  // t ∈ [-1, 1], clamped. Negative → blue, positive → red, zero → #1e2329 (dark neutral)
   t = Math.max(-1, Math.min(1, t));
   if (t > 0) {
-    // neutral → red
     r[0] = Math.round(30 + 172 * t);
     g[0] = Math.round(35 - 35 * t);
     b[0] = Math.round(41 - 41 * t);
@@ -420,14 +418,11 @@ function buildHeatmapImageData(gridData, W, H) {
   const r = [0], g = [0], b = [0];
   for (let py = 0; py < H; py++) {
     for (let px = 0; px < W; px++) {
-      // map pixel → grid index via bilinear
       const gi = (px / (W - 1)) * (GRID_N - 1);
-      const gj = (py / (H - 1)) * (GRID_N - 1);  // py=0 → top → y=+DOMAIN
+      const gj = (py / (H - 1)) * (GRID_N - 1);
       const ii = Math.max(0, Math.min(GRID_N - 2, Math.floor(gi)));
       const jj = Math.max(0, Math.min(GRID_N - 2, Math.floor(gj)));
       const fu = gi - ii, fv = gj - jj;
-      // note: j=0 in grid is y=-DOMAIN (bottom), but py=0 is top of canvas
-      // so we flip j
       const jFlip = (GRID_N - 1) - jj;
       const jFlip1 = Math.max(0, jFlip - 1);
       const v00 = vals[jFlip * GRID_N + ii],       v10 = vals[jFlip * GRID_N + (ii + 1)];
@@ -446,89 +441,185 @@ function buildHeatmapImageData(gridData, W, H) {
   return img;
 }
 
-// ── CANVASES & STATE ──────────────────────────────────────────────────────────
+// ── CANVAS & STATE ────────────────────────────────────────────────────────────
 const canvasField = document.getElementById('canvasField');
 const ctxField    = canvasField.getContext('2d');
-const canvasPatch = document.getElementById('canvasPatch');
-const ctxPatch    = canvasPatch.getContext('2d');
+const paneField   = document.getElementById('paneField');
 
-const paneField = document.getElementById('paneField');
-const panePatch = document.getElementById('panePatch');
-
-let probe = { x: 1.0, y: 0.5 };
+let probe    = { x: 1.0, y: 0.5 };
 let probeDown = false;
 
-let playing = true;
-let gridData = null;
-let heatmapOffscreen = null; // offscreen canvas for the heatmap
+let gridData         = null;
+let heatmapOffscreen = null;
 
-// Fluid patch dots
-const N_DOTS = 30;
-const PATCH_R = 0.6; // in domain units
-let dots = [];
-let patchAge = 0;
-const PATCH_LIFETIME = 3; // seconds before restart
-let lastTime = performance.now();
+// ── BLOB STATE ────────────────────────────────────────────────────────────────
+const BLOB_R0  = 0.35;  // initial circle radius in domain units
+const N_BLOB   = 60;    // number of dots
 
-// Animation clock for probe pulse
-let animTime = 0;
+// Dot storage: initial positions + current positions + trail history
+let blobDots    = [];     // [{ x0,y0, x,y, trail:[{x,y},...] }]
+let blobInitCircle = [];  // polygon of initial circle (for drawing)
+let blobHull    = [];     // convex hull of current dot positions
+let blobPlaying = false;
+let blobDone    = false;
+let blobElapsed = 0;
+let blobDuration = 1.5;
+// Areas computed at end
+let blobAreaInitial = 0;
+let blobAreaFinal   = 0;
 
-// ── COORDINATE CONVERSIONS ────────────────────────────────────────────────────
-function domainToCanvas(x, y, canvas) {
-  const w = canvas.width, h = canvas.height;
-  const cx = (x + DOMAIN) / (2 * DOMAIN) * w;
-  const cy = (1 - (y + DOMAIN) / (2 * DOMAIN)) * h; // flip y
-  return [cx, cy];
-}
-function canvasToDomain(cx, cy, canvas) {
-  const w = canvas.width, h = canvas.height;
-  const x = (cx / w) * 2 * DOMAIN - DOMAIN;
-  const y = -((cy / h) * 2 * DOMAIN - DOMAIN); // flip y
-  return [x, y];
-}
-function domainUnitToPixels(canvas) {
-  return canvas.width / (2 * DOMAIN);
+function getBlobDuration() {
+  return parseFloat(document.getElementById('blobDuration').value) || 1.5;
 }
 
-// ── FLUID DOTS ────────────────────────────────────────────────────────────────
-function spawnDots() {
-  dots = [];
-  for (let i = 0; i < N_DOTS; i++) {
-    // uniform random in disk
+function initBlob() {
+  const T = getBlobDuration();
+  blobDuration = T;
+  blobElapsed  = 0;
+  blobPlaying  = false;
+  blobDone     = false;
+  blobHull     = [];
+  blobAreaInitial = Math.PI * BLOB_R0 * BLOB_R0;
+  blobAreaFinal   = 0;
+
+  // Uniform random fill in disk
+  blobDots = [];
+  for (let i = 0; i < N_BLOB; i++) {
     let dx, dy;
     do {
-      dx = (Math.random() * 2 - 1) * PATCH_R;
-      dy = (Math.random() * 2 - 1) * PATCH_R;
-    } while (dx * dx + dy * dy > PATCH_R * PATCH_R);
-    dots.push({ x: probe.x + dx, y: probe.y + dy });
+      dx = (Math.random() * 2 - 1) * BLOB_R0;
+      dy = (Math.random() * 2 - 1) * BLOB_R0;
+    } while (dx * dx + dy * dy > BLOB_R0 * BLOB_R0);
+    blobDots.push({ x0: probe.x + dx, y0: probe.y + dy, x: probe.x + dx, y: probe.y + dy, trail: [] });
   }
-  patchAge = 0;
+
+  // Build initial circle outline polygon (for drawing)
+  blobInitCircle = [];
+  const NSeg = 80;
+  for (let i = 0; i <= NSeg; i++) {
+    const a = (i / NSeg) * 2 * Math.PI;
+    blobInitCircle.push({ x: probe.x + BLOB_R0 * Math.cos(a), y: probe.y + BLOB_R0 * Math.sin(a) });
+  }
+
+  updateBlobCaption();
+  updateBlobReadout('');
+  document.getElementById('btnBlobPlay').textContent = '▶ play';
+  document.getElementById('btnBlobPlay').disabled = false;
 }
 
-function stepDots(dt, preset) {
-  const DT = Math.min(dt, 0.05); // cap for stability
-  for (let i = 0; i < dots.length; i++) {
-    const d = dots[i];
+// ── CONVEX HULL (monotone chain) ──────────────────────────────────────────────
+function convexHull(pts) {
+  if (pts.length < 3) return pts.slice();
+  const sorted = pts.slice().sort((a, b) => a.x !== b.x ? a.x - b.x : a.y - b.y);
+  function cross(O, A, B) {
+    return (A.x - O.x) * (B.y - O.y) - (A.y - O.y) * (B.x - O.x);
+  }
+  const lower = [];
+  for (const p of sorted) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0)
+      lower.pop();
+    lower.push(p);
+  }
+  const upper = [];
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const p = sorted[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0)
+      upper.pop();
+    upper.push(p);
+  }
+  upper.pop(); lower.pop();
+  return lower.concat(upper);
+}
+
+// ── SHOELACE AREA ─────────────────────────────────────────────────────────────
+function polygonArea(hull) {
+  if (hull.length < 3) return 0;
+  let area = 0;
+  const n = hull.length;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    area += hull[i].x * hull[j].y;
+    area -= hull[j].x * hull[i].y;
+  }
+  return Math.abs(area) / 2;
+}
+
+// ── BLOB STEP (explicit Euler) ────────────────────────────────────────────────
+function stepBlob(dt, preset) {
+  const DT = Math.min(dt, 0.05);
+  for (const d of blobDots) {
+    // trail: record current pos
+    if (d.trail.length === 0 || Math.hypot(d.x - d.trail[d.trail.length-1].x, d.y - d.trail[d.trail.length-1].y) > 0.02) {
+      d.trail.push({ x: d.x, y: d.y });
+      if (d.trail.length > 60) d.trail.shift(); // keep last 60 samples
+    }
     const vx = preset.P(d.x, d.y);
     const vy = preset.Q(d.x, d.y);
-    // clamp velocity so dots don't teleport
-    const spd = Math.sqrt(vx * vx + vy * vy);
-    const maxSpd = 4;
-    const scale = spd > maxSpd ? maxSpd / spd : 1;
-    d.x += vx * scale * DT;
-    d.y += vy * scale * DT;
-    // respawn if too far from probe origin
-    const px = d.x - probe.x, py = d.y - probe.y;
-    if (Math.sqrt(px * px + py * py) > PATCH_R * 4 ||
-        Math.abs(d.x) > DOMAIN * 1.5 || Math.abs(d.y) > DOMAIN * 1.5) {
-      let dx, dy;
-      do {
-        dx = (Math.random() * 2 - 1) * PATCH_R;
-        dy = (Math.random() * 2 - 1) * PATCH_R;
-      } while (dx * dx + dy * dy > PATCH_R * PATCH_R);
-      d.x = probe.x + dx; d.y = probe.y + dy;
-    }
+    const spd = Math.hypot(vx, vy);
+    const maxSpd = 5;
+    const s = spd > maxSpd ? maxSpd / spd : 1;
+    d.x += vx * s * DT;
+    d.y += vy * s * DT;
   }
+  // update hull
+  blobHull = convexHull(blobDots.map(d => ({ x: d.x, y: d.y })));
+}
+
+// ── BLOB CAPTION & READOUT ────────────────────────────────────────────────────
+function updateBlobCaption() {
+  const capEl = document.getElementById('blob-caption');
+  const T = blobDuration || getBlobDuration();
+  if (blobDone) {
+    const dv = divAt(PRESETS[activeKey], probe.x, probe.y);
+    if (Math.abs(dv) < 0.05) {
+      capEl.innerHTML = `Blob spun in place but stayed the same size — <b>divergence is zero</b>.`;
+    } else if (dv > 0) {
+      const ratio = blobAreaFinal / blobAreaInitial;
+      capEl.innerHTML = `Blob grew <b>${ratio.toFixed(2)}×</b> in ${T} s → divergence ≈ <b>+${prettyNumber(Math.log(ratio) / T)}</b>.`;
+    } else {
+      const ratio = blobAreaFinal / blobAreaInitial;
+      capEl.innerHTML = `Blob shrank to <b>${ratio.toFixed(2)}×</b> in ${T} s → divergence ≈ <b>${prettyNumber(Math.log(ratio) / T)}</b>.`;
+    }
+  } else if (blobPlaying) {
+    capEl.innerHTML = `Watch the blob: is it <b>growing</b>, <b>shrinking</b>, or just <b>spinning</b>?`;
+  } else {
+    const T2 = getBlobDuration();
+    capEl.innerHTML = `Click <b>▶ play</b> to release the dots. They'll flow with the field for ${T2} seconds.`;
+  }
+}
+
+function updateBlobReadout(text, cls) {
+  const el = document.getElementById('blob-readout');
+  el.innerHTML = text;
+  el.className = cls || '';
+}
+
+function showFinalReadout() {
+  const preset = PRESETS[activeKey];
+  const T = blobDuration;
+  const A0 = blobAreaInitial;
+  const A1 = blobAreaFinal;
+  const ratio = A1 / A0;
+  const measuredDiv = Math.log(ratio) / T;
+  const analyticDiv = divAt(preset, probe.x, probe.y);
+  const r0Str = prettyNumber(A0);
+  const r1Str = prettyNumber(A1);
+  const ratioStr = ratio.toFixed(3);
+  const measuredStr = (measuredDiv >= 0 ? '+' : '') + prettyNumber(measuredDiv);
+  const analyticStr = (analyticDiv >= 0 ? '+' : '') + prettyNumber(analyticDiv);
+
+  let cls = '';
+  if (measuredDiv > 0.05)       cls = '';          // gold (positive)
+  else if (measuredDiv < -0.05) cls = 'neg';       // rose (negative)
+  else                          cls = 'zero';      // green (zero)
+
+  updateBlobReadout(
+    `area: π·r₀² = ${r0Str} → ${r1Str} (× ${ratioStr} in ${T} s)<br>` +
+    `measured div ≈ ln(${ratioStr}) / ${T} = ${measuredStr}<br>` +
+    `analytic div at probe = ${analyticStr}`,
+    cls
+  );
+  updateBlobCaption();
 }
 
 // ── OFFSCREEN HEATMAP ─────────────────────────────────────────────────────────
@@ -541,8 +632,41 @@ function buildOffscreenHeatmap(W, H) {
   heatmapOffscreen = oc;
 }
 
+// ── COORDINATE CONVERSIONS ────────────────────────────────────────────────────
+function domainToCanvas(x, y, canvas) {
+  const w = canvas.width, h = canvas.height;
+  const cx = (x + DOMAIN) / (2 * DOMAIN) * w;
+  const cy = (1 - (y + DOMAIN) / (2 * DOMAIN)) * h;
+  return [cx, cy];
+}
+function canvasToDomain(cx, cy, canvas) {
+  const w = canvas.width, h = canvas.height;
+  const x = (cx / w) * 2 * DOMAIN - DOMAIN;
+  const y = -((cy / h) * 2 * DOMAIN - DOMAIN);
+  return [x, y];
+}
+function domainUnitToPixels(canvas) {
+  return canvas.width / (2 * DOMAIN);
+}
+
+// ── DRAW ARROW ────────────────────────────────────────────────────────────────
+function drawArrow(ctx, x0, y0, x1, y1, headLen) {
+  const dx = x1 - x0, dy = y1 - y0;
+  const angle = Math.atan2(dy, dx);
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x1, y1);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x1 - headLen * Math.cos(angle - 0.45), y1 - headLen * Math.sin(angle - 0.45));
+  ctx.lineTo(x1 - headLen * Math.cos(angle + 0.45), y1 - headLen * Math.sin(angle + 0.45));
+  ctx.closePath();
+  ctx.fill();
+}
+
 // ── DRAW FIELD PANE ───────────────────────────────────────────────────────────
-const ARROW_GRID = 17; // number of arrows per axis
+const ARROW_GRID = 17;
 
 function drawFieldPane(preset) {
   const W = canvasField.width, H = canvasField.height;
@@ -570,7 +694,7 @@ function drawFieldPane(preset) {
   // 3. Arrow grid
   const step = (2 * DOMAIN) / (ARROW_GRID - 1);
   const pxPerUnit = domainUnitToPixels(canvasField);
-  const arrowLen = pxPerUnit * 0.28; // base max arrow length in pixels
+  const arrowLen = pxPerUnit * 0.28;
   ctxField.save();
   ctxField.strokeStyle = 'rgba(160,170,185,0.45)';
   ctxField.fillStyle   = 'rgba(160,170,185,0.45)';
@@ -586,9 +710,8 @@ function drawFieldPane(preset) {
       const nx = vx / spd, ny = vy / spd;
       const scaledLen = Math.min(arrowLen, arrowLen * (0.3 + 0.7 * Math.min(1, spd / 3)));
       const [cx, cy] = domainToCanvas(x, y, canvasField);
-      // tail and head of arrow — note: y-axis is flipped in canvas
       const tx = cx - nx * scaledLen * 0.5;
-      const ty = cy + ny * scaledLen * 0.5; // canvas y inverted
+      const ty = cy + ny * scaledLen * 0.5;
       const hx = cx + nx * scaledLen * 0.5;
       const hy = cy - ny * scaledLen * 0.5;
       drawArrow(ctxField, tx, ty, hx, hy, scaledLen * 0.22);
@@ -596,179 +719,94 @@ function drawFieldPane(preset) {
   }
   ctxField.restore();
 
-  // 4. Probe circle (pulsing)
-  const dv = divAt(preset, probe.x, probe.y);
-  const baseR = 9;
-  const pulse = dv !== 0
-    ? baseR + 4 * Math.sin(animTime * Math.sign(dv)) * Math.min(1, Math.abs(dv) / 4)
-    : baseR;
+  // 4. Blob: initial circle outline (gold, dashed)
+  if (blobInitCircle.length > 0) {
+    ctxField.save();
+    ctxField.strokeStyle = 'rgba(255, 209, 102, 0.55)';
+    ctxField.lineWidth = 1.5;
+    ctxField.setLineDash([5, 4]);
+    ctxField.beginPath();
+    for (let i = 0; i < blobInitCircle.length; i++) {
+      const [cx, cy] = domainToCanvas(blobInitCircle[i].x, blobInitCircle[i].y, canvasField);
+      if (i === 0) ctxField.moveTo(cx, cy); else ctxField.lineTo(cx, cy);
+    }
+    ctxField.closePath();
+    ctxField.stroke();
+    ctxField.restore();
+  }
+
+  // 5. Blob: trails (very faint)
+  if (blobPlaying || blobDone) {
+    ctxField.save();
+    ctxField.strokeStyle = 'rgba(255, 209, 102, 0.12)';
+    ctxField.lineWidth = 1;
+    for (const d of blobDots) {
+      if (d.trail.length < 2) continue;
+      ctxField.beginPath();
+      for (let i = 0; i < d.trail.length; i++) {
+        const [cx, cy] = domainToCanvas(d.trail[i].x, d.trail[i].y, canvasField);
+        if (i === 0) ctxField.moveTo(cx, cy); else ctxField.lineTo(cx, cy);
+      }
+      const [cx, cy] = domainToCanvas(d.x, d.y, canvasField);
+      ctxField.lineTo(cx, cy);
+      ctxField.stroke();
+    }
+    ctxField.restore();
+  }
+
+  // 6. Blob: convex hull (rose when playing/done)
+  if ((blobPlaying || blobDone) && blobHull.length >= 3) {
+    ctxField.save();
+    ctxField.strokeStyle = blobDone ? 'rgba(255, 126, 182, 0.85)' : 'rgba(255, 126, 182, 0.60)';
+    ctxField.lineWidth = blobDone ? 2.5 : 1.5;
+    ctxField.beginPath();
+    for (let i = 0; i < blobHull.length; i++) {
+      const [cx, cy] = domainToCanvas(blobHull[i].x, blobHull[i].y, canvasField);
+      if (i === 0) ctxField.moveTo(cx, cy); else ctxField.lineTo(cx, cy);
+    }
+    ctxField.closePath();
+    if (blobDone) {
+      // faint fill to show final blob area
+      ctxField.fillStyle = 'rgba(255, 126, 182, 0.07)';
+      ctxField.fill();
+    }
+    ctxField.stroke();
+    ctxField.restore();
+  }
+
+  // 7. Blob dots
+  {
+    const dv = divAt(preset, probe.x, probe.y);
+    let dotColor;
+    if (blobPlaying || blobDone) {
+      if (dv > 0.1)       dotColor = 'rgba(255, 180, 80, 0.85)';
+      else if (dv < -0.1) dotColor = 'rgba(106, 169, 255, 0.85)';
+      else                dotColor = 'rgba(154, 205, 126, 0.85)';
+    } else {
+      dotColor = 'rgba(255, 209, 102, 0.55)';
+    }
+    ctxField.save();
+    for (const d of blobDots) {
+      const [cx, cy] = domainToCanvas(d.x, d.y, canvasField);
+      ctxField.beginPath();
+      ctxField.arc(cx, cy, blobDone ? 2.5 : 2, 0, Math.PI * 2);
+      ctxField.fillStyle = dotColor;
+      ctxField.fill();
+    }
+    ctxField.restore();
+  }
+
+  // 8. Probe dot (solid orange, on top of everything)
   const [px, py] = domainToCanvas(probe.x, probe.y, canvasField);
   ctxField.save();
   ctxField.beginPath();
-  ctxField.arc(px, py, Math.max(4, pulse), 0, Math.PI * 2);
+  ctxField.arc(px, py, 9, 0, Math.PI * 2);
   ctxField.fillStyle = '#ff8a3d';
   ctxField.fill();
   ctxField.strokeStyle = '#fff';
   ctxField.lineWidth = 1.5;
   ctxField.stroke();
   ctxField.restore();
-
-  // 5. Radial arrows around probe showing local deformation
-  const dv8 = divAt(preset, probe.x, probe.y);
-  const arrowR = pxPerUnit * 0.35;
-  const N_RADIAL = 8;
-  for (let k = 0; k < N_RADIAL; k++) {
-    const angle = (k / N_RADIAL) * 2 * Math.PI;
-    const ax = Math.cos(angle), ay = Math.sin(angle);
-    // arrow direction: outward if div>0, inward if div<0
-    const sign = Math.sign(dv8);
-    const strength = Math.min(1, Math.abs(dv8) / 4);
-    if (strength < 0.02) continue;
-    const rr = arrowR * strength;
-    // for source: tip points outward; for sink: tip points inward (reverse)
-    let tx_px, ty_px, hx_px, hy_px;
-    if (sign > 0) {
-      tx_px = px + ax * arrowR * 0.3;
-      ty_px = py - ay * arrowR * 0.3;
-      hx_px = px + ax * (arrowR * 0.3 + rr);
-      hy_px = py - ay * (arrowR * 0.3 + rr);
-    } else {
-      tx_px = px + ax * (arrowR * 0.3 + rr);
-      ty_px = py - ay * (arrowR * 0.3 + rr);
-      hx_px = px + ax * arrowR * 0.3;
-      hy_px = py - ay * arrowR * 0.3;
-    }
-    ctxField.save();
-    ctxField.strokeStyle = sign > 0 ? 'rgba(255,100,100,0.75)' : 'rgba(80,160,255,0.75)';
-    ctxField.fillStyle   = sign > 0 ? 'rgba(255,100,100,0.75)' : 'rgba(80,160,255,0.75)';
-    ctxField.lineWidth = 1.5;
-    drawArrow(ctxField, tx_px, ty_px, hx_px, hy_px, 5);
-    ctxField.restore();
-  }
-}
-
-function drawArrow(ctx, x0, y0, x1, y1, headLen) {
-  const dx = x1 - x0, dy = y1 - y0;
-  const angle = Math.atan2(dy, dx);
-  ctx.beginPath();
-  ctx.moveTo(x0, y0);
-  ctx.lineTo(x1, y1);
-  ctx.stroke();
-  // arrowhead
-  ctx.beginPath();
-  ctx.moveTo(x1, y1);
-  ctx.lineTo(x1 - headLen * Math.cos(angle - 0.45), y1 - headLen * Math.sin(angle - 0.45));
-  ctx.lineTo(x1 - headLen * Math.cos(angle + 0.45), y1 - headLen * Math.sin(angle + 0.45));
-  ctx.closePath();
-  ctx.fill();
-}
-
-// ── DRAW PATCH PANE ───────────────────────────────────────────────────────────
-function drawPatchPane(preset) {
-  const W = canvasPatch.width, H = canvasPatch.height;
-  ctxPatch.clearRect(0, 0, W, H);
-
-  // Background
-  ctxPatch.fillStyle = '#0e1116';
-  ctxPatch.fillRect(0, 0, W, H);
-
-  // Faint grid
-  const pxPerUnit = domainUnitToPixels(canvasPatch);
-  ctxPatch.save();
-  ctxPatch.strokeStyle = 'rgba(40,46,55,0.8)';
-  ctxPatch.lineWidth = 1;
-  ctxPatch.beginPath();
-  for (let gx = -DOMAIN; gx <= DOMAIN + 0.01; gx += 1) {
-    const [cx0] = domainToCanvas(gx, -DOMAIN, canvasPatch);
-    const [cx1, cy1] = domainToCanvas(gx, DOMAIN, canvasPatch);
-    ctxPatch.moveTo(cx0, H); ctxPatch.lineTo(cx1, cy1);
-  }
-  for (let gy = -DOMAIN; gy <= DOMAIN + 0.01; gy += 1) {
-    const [x0, y0] = domainToCanvas(-DOMAIN, gy, canvasPatch);
-    const [x1, y1] = domainToCanvas(DOMAIN, gy, canvasPatch);
-    ctxPatch.moveTo(x0, y0); ctxPatch.lineTo(x1, y1);
-  }
-  ctxPatch.stroke();
-  ctxPatch.restore();
-
-  // Axes
-  const [axF0, ayF0] = domainToCanvas(-DOMAIN, 0, canvasPatch);
-  const [axF1, ayF1] = domainToCanvas(DOMAIN, 0, canvasPatch);
-  const [axF2, ayF2] = domainToCanvas(0, -DOMAIN, canvasPatch);
-  const [axF3, ayF3] = domainToCanvas(0, DOMAIN, canvasPatch);
-  ctxPatch.save();
-  ctxPatch.strokeStyle = 'rgba(90,100,115,0.5)';
-  ctxPatch.lineWidth = 1;
-  ctxPatch.beginPath();
-  ctxPatch.moveTo(axF0, ayF0); ctxPatch.lineTo(axF1, ayF1);
-  ctxPatch.moveTo(axF2, ayF2); ctxPatch.lineTo(axF3, ayF3);
-  ctxPatch.stroke();
-  ctxPatch.restore();
-
-  // Initial disk (faint ring to show where dots started)
-  const [pcx, pcy] = domainToCanvas(probe.x, probe.y, canvasPatch);
-  const diskR = PATCH_R * pxPerUnit;
-  ctxPatch.save();
-  ctxPatch.strokeStyle = 'rgba(255,209,102,0.18)';
-  ctxPatch.lineWidth = 1.5;
-  ctxPatch.setLineDash([4, 4]);
-  ctxPatch.beginPath();
-  ctxPatch.arc(pcx, pcy, diskR, 0, Math.PI * 2);
-  ctxPatch.stroke();
-  ctxPatch.restore();
-
-  // Probe center marker
-  ctxPatch.save();
-  ctxPatch.beginPath();
-  ctxPatch.arc(pcx, pcy, 5, 0, Math.PI * 2);
-  ctxPatch.fillStyle = '#ff8a3d';
-  ctxPatch.fill();
-  ctxPatch.restore();
-
-  // Flow arrows (background, faint)
-  const PARROW = 11;
-  const stepP = (2 * DOMAIN) / (PARROW - 1);
-  ctxPatch.save();
-  ctxPatch.strokeStyle = 'rgba(90,100,115,0.3)';
-  ctxPatch.fillStyle   = 'rgba(90,100,115,0.3)';
-  ctxPatch.lineWidth = 1;
-  const arrowLenP = pxPerUnit * 0.28;
-  for (let j = 0; j < PARROW; j++) {
-    const y = -DOMAIN + stepP * j;
-    for (let i = 0; i < PARROW; i++) {
-      const x = -DOMAIN + stepP * i;
-      const vx = preset.P(x, y);
-      const vy = preset.Q(x, y);
-      const spd = Math.sqrt(vx * vx + vy * vy);
-      if (spd < 1e-8) continue;
-      const nx = vx / spd, ny = vy / spd;
-      const scaledLen = Math.min(arrowLenP, arrowLenP * (0.3 + 0.7 * Math.min(1, spd / 3)));
-      const [cx, cy_] = domainToCanvas(x, y, canvasPatch);
-      const tx = cx - nx * scaledLen * 0.5;
-      const ty = cy_ + ny * scaledLen * 0.5;
-      const hx = cx + nx * scaledLen * 0.5;
-      const hy = cy_ - ny * scaledLen * 0.5;
-      drawArrow(ctxPatch, tx, ty, hx, hy, scaledLen * 0.22);
-    }
-  }
-  ctxPatch.restore();
-
-  // Fluid dots
-  const dv = divAt(preset, probe.x, probe.y);
-  let dotColor;
-  if (dv > 0.1)       dotColor = 'rgba(255, 140, 60, 0.9)';
-  else if (dv < -0.1) dotColor = 'rgba(100, 180, 255, 0.9)';
-  else                 dotColor = 'rgba(180, 215, 150, 0.9)';
-
-  ctxPatch.save();
-  for (const d of dots) {
-    const [cx, cy_] = domainToCanvas(d.x, d.y, canvasPatch);
-    ctxPatch.beginPath();
-    ctxPatch.arc(cx, cy_, 3.5, 0, Math.PI * 2);
-    ctxPatch.fillStyle = dotColor;
-    ctxPatch.fill();
-  }
-  ctxPatch.restore();
 }
 
 // ── UPDATE OVERLAY ─────────────────────────────────────────────────────────────
@@ -776,50 +814,39 @@ function updateOverlay(preset) {
   const dv = divAt(preset, probe.x, probe.y);
   const dvStr = prettyNumber(dv);
 
-  // formula
   const fmEl = document.getElementById('ovFormula');
   renderMath(fmEl, '\\nabla \\cdot \\mathbf{F} = \\dfrac{\\partial P}{\\partial x} + \\dfrac{\\partial Q}{\\partial y}');
 
-  // F(x,y) label
   document.getElementById('ovF').textContent = preset.fLabel;
-
-  // probe position
   document.getElementById('ovProbe').textContent =
     `(${prettyNumber(probe.x)}, ${prettyNumber(probe.y)})`;
 
-  // div value, color-coded
   const divEl = document.getElementById('ovDiv');
   divEl.textContent = dvStr;
   divEl.className = 'val ' + (dv > 0.05 ? 'pos' : dv < -0.05 ? 'neg' : 'zero');
 
-  // plain-language caption
   const capEl = document.getElementById('ovCaption');
   if (dv > 0.05)       capEl.innerHTML = '<b>Fluid is spreading out here</b> — this is a source.';
   else if (dv < -0.05) capEl.innerHTML = '<b>Fluid is converging here</b> — this is a sink.';
   else                  capEl.innerHTML = '<b>Zero divergence here</b> — fluid neither spreads nor contracts.';
 
-  // footer hint
   document.getElementById('footerHint').textContent =
     `Probe at (${prettyNumber(probe.x)}, ${prettyNumber(probe.y)}) · div F = ${dvStr}`;
 
-  // preset caption below field
   document.getElementById('caption').textContent = preset.caption;
 }
 
 // ── RESIZE ─────────────────────────────────────────────────────────────────────
 function resize() {
-  for (const [canvas, pane] of [[canvasField, paneField], [canvasPatch, panePatch]]) {
-    const w = Math.max(120, pane.clientWidth);
-    const h = Math.max(120, pane.clientHeight);
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width  = w;
-      canvas.height = h;
-    }
+  const w = Math.max(120, paneField.clientWidth);
+  const h = Math.max(120, paneField.clientHeight);
+  if (canvasField.width !== w || canvasField.height !== h) {
+    canvasField.width  = w;
+    canvasField.height = h;
   }
-  // Rebuild offscreen heatmap at new size
   if (gridData) buildOffscreenHeatmap(canvasField.width, canvasField.height);
 }
-window.addEventListener('resize', () => { resize(); });
+window.addEventListener('resize', resize);
 
 // ── PROBE DRAGGING ─────────────────────────────────────────────────────────────
 canvasField.addEventListener('pointerdown', e => {
@@ -831,7 +858,7 @@ canvasField.addEventListener('pointerdown', e => {
                                    cy * (canvasField.height / r.height), canvasField);
   probe.x = Math.max(-DOMAIN, Math.min(DOMAIN, nx));
   probe.y = Math.max(-DOMAIN, Math.min(DOMAIN, ny));
-  spawnDots();
+  initBlob();
 });
 canvasField.addEventListener('pointermove', e => {
   if (!probeDown) return;
@@ -841,11 +868,12 @@ canvasField.addEventListener('pointermove', e => {
                                    cy * (canvasField.height / r.height), canvasField);
   probe.x = Math.max(-DOMAIN, Math.min(DOMAIN, nx));
   probe.y = Math.max(-DOMAIN, Math.min(DOMAIN, ny));
+  // reset blob on drag (don't interrupt, just reinit)
+  initBlob();
 });
 canvasField.addEventListener('pointerup', e => {
   probeDown = false;
   try { canvasField.releasePointerCapture(e.pointerId); } catch (_) {}
-  spawnDots();
 });
 
 // ── PRESET SWITCHING ──────────────────────────────────────────────────────────
@@ -857,7 +885,7 @@ document.querySelectorAll('.presets button').forEach(b => {
     const showCustom = activeKey === 'custom';
     document.getElementById('customForm').classList.toggle('shown', showCustom);
     rebuildField();
-    spawnDots();
+    initBlob();
   });
 });
 
@@ -888,55 +916,86 @@ function applyCustom() {
   };
   if (activeKey === 'custom') {
     rebuildField();
-    spawnDots();
+    initBlob();
   } else {
     document.querySelectorAll('.presets button').forEach(x =>
       x.classList.toggle('active', x.dataset.preset === 'custom'));
     activeKey = 'custom';
     document.getElementById('customForm').classList.add('shown');
     rebuildField();
-    spawnDots();
+    initBlob();
   }
 }
 
-// ── REBUILD (on preset change) ─────────────────────────────────────────────────
+// ── REBUILD FIELD ──────────────────────────────────────────────────────────────
 function rebuildField() {
   const preset = PRESETS[activeKey];
   gridData = buildDivGrid(preset);
   buildOffscreenHeatmap(canvasField.width, canvasField.height);
 }
 
-// ── CONTROLS ──────────────────────────────────────────────────────────────────
+// ── BLOB CONTROLS ──────────────────────────────────────────────────────────────
+document.getElementById('btnBlobPlay').addEventListener('click', () => {
+  if (blobDone) {
+    // Second click after done: reset then play
+    initBlob();
+    blobDuration = getBlobDuration();
+    blobPlaying = true;
+    document.getElementById('btnBlobPlay').textContent = '⏸ pause';
+    updateBlobCaption();
+    return;
+  }
+  if (blobPlaying) {
+    blobPlaying = false;
+    document.getElementById('btnBlobPlay').textContent = '▶ play';
+  } else {
+    blobDuration = getBlobDuration();
+    blobPlaying = true;
+    document.getElementById('btnBlobPlay').textContent = '⏸ pause';
+    updateBlobCaption();
+  }
+});
+
+document.getElementById('btnBlobReset').addEventListener('click', () => {
+  initBlob();
+});
+
+document.getElementById('blobDuration').addEventListener('change', () => {
+  if (!blobPlaying) initBlob();
+});
+
+// ── FOOTER RESET PROBE ────────────────────────────────────────────────────────
 document.getElementById('btnResetProbe').addEventListener('click', () => {
   probe.x = 1.0; probe.y = 0.5;
-  spawnDots();
-});
-document.getElementById('btnRestartFluid').addEventListener('click', spawnDots);
-document.getElementById('btnPlayPause').addEventListener('click', () => {
-  playing = !playing;
-  document.getElementById('btnPlayPause').textContent = playing ? '⏸ pause' : '▶ play';
-  if (playing) lastTime = performance.now();
+  initBlob();
 });
 
 // ── ANIMATION LOOP ─────────────────────────────────────────────────────────────
+let lastTime = performance.now();
+
 function tick() {
   const now = performance.now();
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
-  lastTime = now;
+  const dt  = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime  = now;
 
   const preset = PRESETS[activeKey];
 
-  if (playing) {
-    animTime += dt * 3; // pulse speed
-    patchAge += dt;
-    if (patchAge > PATCH_LIFETIME) spawnDots();
-    stepDots(dt, preset);
+  if (blobPlaying && !blobDone) {
+    stepBlob(dt, preset);
+    blobElapsed += dt;
+    if (blobElapsed >= blobDuration) {
+      blobElapsed = blobDuration;
+      blobPlaying = false;
+      blobDone    = true;
+      blobHull    = convexHull(blobDots.map(d => ({ x: d.x, y: d.y })));
+      blobAreaFinal = polygonArea(blobHull);
+      document.getElementById('btnBlobPlay').textContent = '▶ play';
+      showFinalReadout();
+    }
   }
 
-  resize(); // catches first frame + any layout shifts
-
+  resize();
   drawFieldPane(preset);
-  drawPatchPane(preset);
   updateOverlay(preset);
 
   requestAnimationFrame(tick);
@@ -945,7 +1004,7 @@ function tick() {
 // ── BOOT ──────────────────────────────────────────────────────────────────────
 resize();
 rebuildField();
-spawnDots();
+initBlob();
 tick();
 
 // ── INLINE SELF-TEST ──────────────────────────────────────────────────────────
@@ -965,14 +1024,28 @@ tick();
   console.assert(Math.abs(dvChan) < 1e-3,
     `[divergence] channel div test FAILED: got ${dvChan}, expected 0`);
 
-  console.log('[divergence] all 3 tests passed');
+  // Convex hull area test: unit circle sample → area ≈ π
+  (() => {
+    const pts = [];
+    const N = 200;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * 2 * Math.PI;
+      pts.push({ x: Math.cos(a), y: Math.sin(a) });
+    }
+    const hull = convexHull(pts);
+    const area = polygonArea(hull);
+    console.assert(Math.abs(area - Math.PI) < 0.05,
+      `[divergence] hull area test FAILED: got ${area}, expected ~${Math.PI.toFixed(3)}`);
+  })();
+
+  console.log('[divergence] all 4 tests passed');
 })();
 
 // ── DEBUG HOOKS ───────────────────────────────────────────────────────────────
 window.__probe    = () => probe;
 window.__gridData = () => gridData;
-window.__rebuild  = () => { rebuildField(); spawnDots(); };
-window.__state    = () => ({ probe, activeKey, playing, patchAge });
+window.__rebuild  = () => { rebuildField(); initBlob(); };
+window.__state    = () => ({ probe, activeKey, blobPlaying, blobDone, blobElapsed, blobDuration });
 
 </script>
 </body>

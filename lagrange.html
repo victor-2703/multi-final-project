@@ -177,6 +177,13 @@
     border: 1px solid var(--pill-border);
   }
   button.action.ghost:hover { color: var(--ink); border-color: var(--gold); }
+  select.speed-select {
+    background: var(--pill); color: var(--soft);
+    border: 1px solid var(--pill-border); border-radius: 14px;
+    padding: 7px 12px; font-family: inherit; font-size: 13px;
+    cursor: pointer; outline: none;
+  }
+  select.speed-select:hover { color: var(--ink); border-color: var(--gold); }
 </style>
 </head>
 <body>
@@ -237,7 +244,15 @@
   </div>
 
   <footer>
-    <span class="lbl">c = <b id="lblC">1.00</b></span>
+    <button class="action" id="btnPlay">▶ play</button>
+    <button class="action ghost" id="btnPause" style="display:none">⏸ pause</button>
+    <button class="action ghost" id="btnReset">↺ reset</button>
+    <select class="speed-select" id="speedSel">
+      <option value="10">slow</option>
+      <option value="5" selected>normal</option>
+      <option value="2.5">fast</option>
+    </select>
+    <span class="lbl" style="margin-left:8px">c = <b id="lblC">1.00</b></span>
     <input type="range" id="sliderC" min="0" max="1000" value="333" style="min-width:80px">
     <span class="lbl">probe</span>
     <input type="range" id="sliderProbe" min="0" max="1000" value="0">
@@ -353,6 +368,10 @@ let showContours = true;
 let cValue = 1.0;
 // probe parameter t ∈ [0, 1) around constraint curve
 let probeT = 0.0;
+// play state
+let playing = false;
+let playLastTime = 0;
+let playDuration = 5.0;  // seconds for one full traversal (set by speed dropdown)
 // constraint curve: array of {x, y} points (closed polygon from marching squares, stitched)
 let constraintPts = [];
 // domain
@@ -794,13 +813,13 @@ function nearestTOnCurve(wx_, wy_) {
 
 canvas.addEventListener('pointerdown', e => {
   isDragging = true;
+  setPlaying(false);  // canvas drag pauses play
   canvas.setPointerCapture(e.pointerId);
   const rect = canvas.getBoundingClientRect();
   const mx = cw2w((e.clientX - rect.left) * (canvas.width / rect.width) / (window.devicePixelRatio || 1));
   const my = ch2w((e.clientY - rect.top)  * (canvas.height / rect.height) / (window.devicePixelRatio || 1));
   probeT = nearestTOnCurve(mx, my);
   document.getElementById('sliderProbe').value = Math.round(probeT * 1000);
-  render();
 });
 canvas.addEventListener('pointermove', e => {
   if (!isDragging) return;
@@ -809,7 +828,6 @@ canvas.addEventListener('pointermove', e => {
   const my = ch2w((e.clientY - rect.top)  * (canvas.height / rect.height) / (window.devicePixelRatio || 1));
   probeT = nearestTOnCurve(mx, my);
   document.getElementById('sliderProbe').value = Math.round(probeT * 1000);
-  render();
 });
 canvas.addEventListener('pointerup', e => {
   isDragging = false;
@@ -820,9 +838,26 @@ canvas.addEventListener('pointerup', e => {
 // CONTROLS
 // =============================================================================
 
+// Play / Pause / Reset / Speed
+document.getElementById('btnPlay').addEventListener('click', () => {
+  setPlaying(true);
+});
+document.getElementById('btnPause').addEventListener('click', () => {
+  setPlaying(false);
+});
+document.getElementById('btnReset').addEventListener('click', () => {
+  setPlaying(false);
+  probeT = 0;
+  document.getElementById('sliderProbe').value = 0;
+});
+document.getElementById('speedSel').addEventListener('change', e => {
+  playDuration = +e.target.value;
+});
+
 // Preset pills
 document.querySelectorAll('.presets button').forEach(btn => {
   btn.addEventListener('click', () => {
+    setPlaying(false);  // pause on preset switch
     activeKey = btn.dataset.preset;
     document.querySelectorAll('.presets button').forEach(b => b.classList.toggle('active', b === btn));
     const p = PRESETS[activeKey];
@@ -846,10 +881,10 @@ document.getElementById('sliderC').addEventListener('input', e => {
   rebuild();
 });
 
-// probe slider
+// probe slider — drag pauses play
 document.getElementById('sliderProbe').addEventListener('input', e => {
+  setPlaying(false);
   probeT = +e.target.value / 1000;
-  render();
 });
 
 // snap to nearest critical point
@@ -877,6 +912,34 @@ document.getElementById('btnToggleContours').addEventListener('click', () => {
 });
 
 // =============================================================================
+// PLAY HELPERS
+// =============================================================================
+function setPlaying(val) {
+  playing = val;
+  const btnPlay  = document.getElementById('btnPlay');
+  const btnPause = document.getElementById('btnPause');
+  btnPlay.style.display  = playing ? 'none'  : '';
+  btnPause.style.display = playing ? ''      : 'none';
+  if (playing) playLastTime = performance.now();
+}
+
+// =============================================================================
+// ANIMATION LOOP — drives both idle render and play sweep
+// =============================================================================
+function tick(now) {
+  if (playing) {
+    const dt = (now - playLastTime) / 1000;
+    playLastTime = now;
+    probeT = (probeT + dt / playDuration) % 1;
+    document.getElementById('sliderProbe').value = Math.round(probeT * 1000);
+  } else {
+    playLastTime = now;
+  }
+  render();
+  requestAnimationFrame(tick);
+}
+
+// =============================================================================
 // BOOT — init first preset
 // =============================================================================
 function boot() {
@@ -885,8 +948,9 @@ function boot() {
   const cRange = p.cMax - p.cMin;
   document.getElementById('sliderC').value = Math.round((cValue - p.cMin) / cRange * 1000);
   document.getElementById('lblC').textContent = cValue.toFixed(2);
-  resize();   // sets canvas size, calls render
-  rebuild();  // computes constraint curve and renders
+  resize();    // sets canvas size
+  rebuild();   // computes constraint curve
+  requestAnimationFrame(tick);  // start rAF loop
 }
 boot();
 

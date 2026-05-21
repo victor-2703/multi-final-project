@@ -140,7 +140,7 @@
   }
   .controls {
     display: grid;
-    grid-template-columns: auto 1fr auto 1fr auto auto auto;
+    grid-template-columns: auto 1fr auto 1fr auto auto auto auto auto;
     gap: 10px 18px; align-items: center;
   }
   .controls .lbl { color: var(--soft); font-size: 13px; white-space: nowrap; }
@@ -256,6 +256,15 @@
         <option value="ur">sample: upper-right</option>
         <option value="min">sample: min (underestimate)</option>
         <option value="max">sample: max (overestimate)</option>
+      </select>
+      <button class="action" id="btnPlay">▶ play</button>
+      <button class="action ghost" id="btnPause">⏸ pause</button>
+      <button class="action ghost" id="btnPlayReset">↺ reset</button>
+      <select class="speed-select" id="speedSel">
+        <option value="6">slow</option>
+        <option value="3.5" selected>normal</option>
+        <option value="1.8">fast</option>
+        <option value="0.8">blitz</option>
       </select>
       <div class="actions">
         <button class="action ghost" id="btnToggleSurface">hide surface</button>
@@ -468,6 +477,71 @@ let showFloor   = true;
 let N = 6, M = 6;
 let sampleMode = 'center';
 let needsCameraFit = true;
+
+// ── Play state ──────────────────────────────────────────────
+const PLAY_MAX = 30;           // sweep target (N and M both reach this)
+const PLAY_START = 2;          // sweep start value
+let playActive = false;        // true while sweep is running
+let playLastTime = 0;          // rAF timestamp of last tick while playing
+let playDuration = 3.5;        // total sweep duration in seconds (from speed dropdown)
+let playAccum = PLAY_START;    // float accumulator so we don't skip integers
+let playHoldTimer = null;      // setTimeout handle for 1-sec hold at top
+
+function syncPlayButtons() {
+  document.getElementById('btnPlay').textContent  = playActive ? '▶ playing…' : '▶ play';
+  document.getElementById('btnPause').disabled    = !playActive;
+}
+
+function stopPlay() {
+  playActive = false;
+  if (playHoldTimer !== null) { clearTimeout(playHoldTimer); playHoldTimer = null; }
+  syncPlayButtons();
+}
+
+function startPlay() {
+  // If already at max, reset accumulator to start
+  if (N >= PLAY_MAX && M >= PLAY_MAX) {
+    N = PLAY_START; M = PLAY_START;
+    sliderN.value = N; lblN.textContent = N;
+    sliderM.value = M; lblM.textContent = M;
+    rebuild();
+  }
+  playAccum = N;  // start accumulator at current value
+  playActive = true;
+  playLastTime = performance.now();
+  syncPlayButtons();
+}
+
+// Called from tick() each rAF frame while playActive = true
+function tickPlay(now) {
+  if (!playActive) return;
+  const dt = (now - playLastTime) / 1000;
+  playLastTime = now;
+
+  // Steps per second: sweep (PLAY_MAX - PLAY_START) steps over playDuration
+  const stepsPerSec = (PLAY_MAX - PLAY_START) / playDuration;
+  playAccum = Math.min(PLAY_MAX, playAccum + dt * stepsPerSec);
+
+  const stepped = Math.floor(playAccum);  // display integer steps
+  const prevN = N, prevM = M;
+  N = Math.max(PLAY_START, Math.min(PLAY_MAX, stepped));
+  M = N;  // N and M always move together
+
+  if (N !== prevN || M !== prevM) {
+    sliderN.value = N; lblN.textContent = N;
+    sliderM.value = M; lblM.textContent = M;
+    rebuild();
+  }
+
+  if (playAccum >= PLAY_MAX) {
+    // Hold at top for 1 second then stop
+    playActive = false;
+    syncPlayButtons();
+    playHoldTimer = setTimeout(() => {
+      playHoldTimer = null;
+    }, 1000);
+  }
+}
 
 // ============================================================
 // PRETTY NUMBER — never show raw scientific notation in the UI
@@ -876,7 +950,8 @@ window.addEventListener('resize', () => { resize(); });
 // ============================================================
 // RENDER LOOP
 // ============================================================
-function tick() {
+function tick(now) {
+  tickPlay(now);
   controls.update();
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
@@ -891,11 +966,13 @@ const lblN    = document.getElementById('lblN');
 const lblM    = document.getElementById('lblM');
 
 sliderN.addEventListener('input', e => {
+  if (playActive) stopPlay();  // user took control — pause
   N = +e.target.value;
   lblN.textContent = N;
   rebuild();
 });
 sliderM.addEventListener('input', e => {
+  if (playActive) stopPlay();  // user took control — pause
   M = +e.target.value;
   lblM.textContent = M;
   rebuild();
@@ -920,10 +997,33 @@ btnFloor.addEventListener('click', () => {
 });
 
 document.getElementById('btnReset').addEventListener('click', () => {
-  const p = PRESETS[activeKey];
   needsCameraFit = true;
   rebuild();
 });
+
+// ── Play controls ────────────────────────────────────────────
+document.getElementById('btnPlay').addEventListener('click', () => {
+  startPlay();
+});
+
+document.getElementById('btnPause').addEventListener('click', () => {
+  stopPlay();
+});
+
+document.getElementById('btnPlayReset').addEventListener('click', () => {
+  stopPlay();
+  N = 6; M = 6;
+  sliderN.value = N; lblN.textContent = N;
+  sliderM.value = M; lblM.textContent = M;
+  rebuild();
+});
+
+document.getElementById('speedSel').addEventListener('change', e => {
+  playDuration = +e.target.value;
+});
+
+// Init pause button state (disabled until play starts)
+syncPlayButtons();
 
 document.querySelectorAll('.presets button').forEach(btn => {
   btn.addEventListener('click', () => {

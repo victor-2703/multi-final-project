@@ -151,6 +151,12 @@
   }
   button.action.ghost:hover { color: var(--ink); border-color: var(--gold); }
   .footer-btn-group { display: flex; gap: 8px; align-items: center; }
+  .speed-select {
+    background: var(--pill); color: var(--ink);
+    border: 1px solid var(--pill-border); border-radius: 14px;
+    padding: 6px 10px; font-family: inherit; font-size: 12px;
+    cursor: pointer; outline: none;
+  }
 </style>
 </head>
 <body>
@@ -243,6 +249,14 @@
       <input type="range" id="slBz" min="-2.5" max="2.5" step="0.05" value="1.2">
     </div>
     <div class="footer-btn-group">
+      <button class="action" id="btnPlay">▶ Play</button>
+      <button class="action ghost" id="btnPause">⏸ Pause</button>
+      <button class="action ghost" id="btnResetPlay">↺ Reset</button>
+      <select class="speed-select" id="speedSel">
+        <option value="0.3">slow</option>
+        <option value="0.8" selected>normal</option>
+        <option value="1.8">fast</option>
+      </select>
       <button class="action ghost" id="btnReset">↺ reset view</button>
     </div>
   </footer>
@@ -668,9 +682,91 @@ function resize() {
 window.addEventListener('resize', resize);
 
 // ============================================================
+// PLAY — rotate b around a (Rodrigues' rotation)
+// ============================================================
+let playing = false;
+let playSpeed = 0.8; // rad/sec
+let playLastTime = null;
+
+// Rodrigues rotation: rotate vector v by angle θ (rad) around unit axis k
+function rodrigues(v, k, theta) {
+  // k must be unit vector
+  const cosT = Math.cos(theta);
+  const sinT = Math.sin(theta);
+  const d = dot(v, k);
+  return [
+    v[0] * cosT + (k[1]*v[2] - k[2]*v[1]) * sinT + k[0] * d * (1 - cosT),
+    v[1] * cosT + (k[2]*v[0] - k[0]*v[2]) * sinT + k[1] * d * (1 - cosT),
+    v[2] * cosT + (k[0]*v[1] - k[1]*v[0]) * sinT + k[2] * d * (1 - cosT),
+  ];
+}
+
+// Returns unit axis to rotate around. Falls back to Z axis if a is degenerate.
+function getRotationAxis() {
+  const magA = len(vecA);
+  if (magA < 1e-6) return [0, 0, 1]; // degenerate a — use Z
+  return [vecA[0]/magA, vecA[1]/magA, vecA[2]/magA];
+}
+
+function stepPlay(timestamp) {
+  if (!playing) return;
+  if (playLastTime === null) { playLastTime = timestamp; }
+  const dt = Math.min((timestamp - playLastTime) / 1000, 0.1); // cap dt at 100 ms
+  playLastTime = timestamp;
+
+  const axis = getRotationAxis();
+  const dTheta = playSpeed * dt;
+  vecB = rodrigues(vecB, axis, dTheta);
+
+  // Push updated vecB back into sliders
+  document.getElementById('slBx').value = vecB[0];
+  document.getElementById('slBy').value = vecB[1];
+  document.getElementById('slBz').value = vecB[2];
+  syncSliderLabels();
+  rebuild();
+}
+
+document.getElementById('btnPlay').addEventListener('click', () => {
+  playing = true;
+  playLastTime = null;
+});
+
+document.getElementById('btnPause').addEventListener('click', () => {
+  playing = false;
+  playLastTime = null;
+});
+
+document.getElementById('btnResetPlay').addEventListener('click', () => {
+  playing = false;
+  playLastTime = null;
+  // Restore current preset's b vector (or generic if no active preset)
+  const p = PRESETS[activePreset] || PRESETS.generic;
+  vecB = [...p.b];
+  // If we restored from a preset, also restore a
+  vecA = [...p.a];
+  document.querySelectorAll('.presets button').forEach(b => b.classList.toggle('active', b.dataset.preset === activePreset));
+  setVectors(vecA, vecB);
+});
+
+document.getElementById('speedSel').addEventListener('change', e => {
+  playSpeed = +e.target.value;
+});
+
+// Auto-pause when user touches any slider while playing
+['slAx','slAy','slAz','slBx','slBy','slBz'].forEach(id => {
+  document.getElementById(id).addEventListener('mousedown', () => {
+    if (playing) { playing = false; playLastTime = null; }
+  });
+  document.getElementById(id).addEventListener('touchstart', () => {
+    if (playing) { playing = false; playLastTime = null; }
+  }, { passive: true });
+});
+
+// ============================================================
 // RENDER LOOP
 // ============================================================
-function tick() {
+function tick(timestamp) {
+  stepPlay(timestamp);
   controls.update();
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
