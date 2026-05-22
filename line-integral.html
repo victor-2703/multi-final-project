@@ -205,12 +205,15 @@
     <div class="overlay">
       <h2><b>Line Integral</b></h2>
       <div class="formula" id="ovFormula"></div>
+      <div style="font-size:11px; color:var(--soft); margin:-4px 0 8px 0; line-height:1.4;">
+        <b>W</b> = <b>work</b>: how much the field pushes the particle along its path. Positive = the field helps; negative = the field fights.
+      </div>
       <div class="readout" id="ovReadout">
-        <div class="row"><span class="lbl">field</span><span class="val" id="ovField">F = (1, 0)</span></div>
+        <div class="row"><span class="lbl">field F(x,y)</span><span class="val" id="ovField">F = (1, 0)</span></div>
         <div class="row"><span class="lbl">path type</span><span class="val" id="ovPathType">open arc</span></div>
-        <div class="row"><span class="lbl">W so far</span><span class="val" id="ovWnow">—</span></div>
-        <div class="row"><span class="lbl">W full path</span><span class="val" id="ovWfull">—</span></div>
-        <div class="row" id="ovGreenRow" style="display:none;"><span class="lbl">curl × area</span><span class="val" id="ovGreen">—</span></div>
+        <div class="row"><span class="lbl" title="Work accumulated by the particle so far along the path.">work so far (W)</span><span class="val" id="ovWnow">—</span></div>
+        <div class="row"><span class="lbl" title="Total work that will accumulate over the whole path.">total path work</span><span class="val" id="ovWfull">—</span></div>
+        <div class="row" id="ovGreenRow" style="display:none;"><span class="lbl" title="Green's theorem: for a closed loop, ∮ F·dr equals the curl integrated over the enclosed area.">curl × area</span><span class="val" id="ovGreen">—</span></div>
         <div class="note" id="ovNote"></div>
       </div>
       <div class="legend">

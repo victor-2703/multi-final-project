@@ -246,10 +246,10 @@
 
   <footer>
     <div class="controls">
-      <span class="lbl">N (x-slices) <b id="lblN">6</b></span>
-      <input type="range" id="sliderN" min="2" max="40" value="6">
-      <span class="lbl">M (y-slices) <b id="lblM">6</b></span>
-      <input type="range" id="sliderM" min="2" max="40" value="6">
+      <span class="lbl" title="Number of slices along the x-axis. More slices = better approximation.">N (x-slices) <b id="lblN">3</b></span>
+      <input type="range" id="sliderN" min="2" max="40" value="3">
+      <span class="lbl" title="Number of slices along the y-axis. More slices = better approximation.">M (y-slices) <b id="lblM">3</b></span>
+      <input type="range" id="sliderM" min="2" max="40" value="3">
       <select class="mode-select" id="sampleMode" title="Which point inside each cell decides the prism height.">
         <option value="center" selected>sample: midpoint</option>
         <option value="ll">sample: lower-left corner</option>
@@ -258,7 +258,7 @@
         <option value="max">sample: largest in cell</option>
       </select>
       <button class="action" id="btnPlay">▶ play</button>
-      <button class="action ghost" id="btnPause">⏸ pause</button>
+      <button class="action ghost" id="btnPause" style="display:none;">⏸ pause</button>
       <button class="action ghost" id="btnPlayReset">↺ reset</button>
       <select class="speed-select" id="speedSel">
         <option value="6">slow</option>
@@ -486,7 +486,10 @@ function disposeGroup(g) {
 // ============================================================
 let showSurface = true;
 let showFloor   = true;
-let N = 6, M = 6;
+// Default to 3×3 so the staircase-vs-surface gap is dramatic on first load
+// (at 6×6 the error is already <1% on most presets, which undersells the
+// "watch the sum converge" story).
+let N = 3, M = 3;
 let sampleMode = 'center';
 let needsCameraFit = true;
 
@@ -499,9 +502,15 @@ let playDuration = 3.5;        // total sweep duration in seconds (from speed dr
 let playAccum = PLAY_START;    // float accumulator so we don't skip integers
 let playHoldTimer = null;      // setTimeout handle for 1-sec hold at top
 
+// Two-button toggle pattern: Play visible while idle, Pause visible while
+// active. The previous "Play stays visible, just changes to ▶ playing…"
+// pattern made it unclear which button stops the sweep.
 function syncPlayButtons() {
-  document.getElementById('btnPlay').textContent  = playActive ? '▶ playing…' : '▶ play';
-  document.getElementById('btnPause').disabled    = !playActive;
+  const btnPlay  = document.getElementById('btnPlay');
+  const btnPause = document.getElementById('btnPause');
+  btnPlay.style.display  = playActive ? 'none' : '';
+  btnPause.style.display = playActive ? ''     : 'none';
+  btnPause.disabled = false;   // legacy hangover; pause always works while visible
 }
 
 function stopPlay() {
@@ -1023,7 +1032,7 @@ document.getElementById('btnPause').addEventListener('click', () => {
 
 document.getElementById('btnPlayReset').addEventListener('click', () => {
   stopPlay();
-  N = 6; M = 6;
+  N = 3; M = 3;   // matches the on-load default
   sliderN.value = N; lblN.textContent = N;
   sliderM.value = M; lblM.textContent = M;
   rebuild();

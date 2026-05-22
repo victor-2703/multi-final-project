@@ -18,3 +18,6 @@ graphify-out/
 npm-debug.log*
 
 .vercel
+
+# Playwright + local probe scripts (not part of the project itself)
+_test/

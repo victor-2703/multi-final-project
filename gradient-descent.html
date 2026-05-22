@@ -578,13 +578,16 @@ function rebuild() {
 // BALL OBJECTS — sphere + arrow (placed on stage, updated each step)
 // =============================================================================
 function buildBallObjects() {
-  // Gold sphere
-  const sphereGeom = new THREE.SphereGeometry(0.10, 20, 20);
+  // Bright rose-pink sphere — larger and higher contrast than the previous
+  // gold (which faded into the gold/purple surface). The whole story is "watch
+  // the ball roll" so this is the actor you want immediately findable.
+  const sphereGeom = new THREE.SphereGeometry(0.18, 24, 24);
   const sphereMat  = new THREE.MeshStandardMaterial({
-    color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.35,
-    roughness: 0.3, metalness: 0.5,
+    color: 0xff5fb3, emissive: 0xff5fb3, emissiveIntensity: 0.55,
+    roughness: 0.25, metalness: 0.35,
   });
   ballMesh = new THREE.Mesh(sphereGeom, sphereMat);
+  ballMesh.renderOrder = 5;
   stage.add(ballMesh);
 
   // Arrow group (rebuilt in updateBallVisuals)

@@ -228,8 +228,8 @@
       <hr>
       <div class="row"><span>∇f</span><span class="val blue" id="ovGF">—</span></div>
       <div class="row"><span>∇g</span><span class="val" id="ovGG">—</span></div>
-      <div class="row" title="cosine of the angle between ∇f and ∇g. ±1 = perfectly parallel (optimum). 0 = perpendicular.">
-        <span>arrows aligned <span style="opacity:0.65;font-size:10.5px;">(cos θ)</span></span>
+      <div class="row" title="Are ∇f and ∇g pointing the same (or exactly opposite) way? cos θ = ±1 means YES, an optimum. cos θ = 0 means they're perpendicular.">
+        <span>arrows lined up?</span>
         <span class="val" id="ovCos">—</span>
       </div>
       <div class="lambda-row" id="ovLambda"></div>
@@ -255,7 +255,7 @@
       <option value="5" selected>normal</option>
       <option value="2.5">fast</option>
     </select>
-    <span class="lbl" style="margin-left:8px">c = <b id="lblC">1.00</b></span>
+    <span class="lbl" style="margin-left:8px" title="The value the constraint g(x,y) is held equal to. Bigger c → bigger constraint curve.">constraint c = <b id="lblC">1.00</b></span>
     <input type="range" id="sliderC" min="0" max="1000" value="333" style="min-width:80px">
     <span class="lbl">probe</span>
     <input type="range" id="sliderProbe" min="0" max="1000" value="0">
@@ -295,7 +295,23 @@ function renderMath(el, latex, display) {
     try { katex.render(latex, el, { throwOnError: false, displayMode: !!display }); return; }
     catch (e) { /* fall through */ }
   }
-  el.textContent = latex;
+  // KaTeX loads with `defer`, so the very first render at boot may run before
+  // the script is ready. Retry every 80ms (up to ~3 s) so the formula renders
+  // as soon as the library arrives instead of leaving raw `\nabla f = \lambda`
+  // garbage on the page.
+  el.textContent = latex;   // safe fallback while waiting
+  if (!el._katexRetry) {
+    el._katexRetry = 0;
+    const tick = () => {
+      if (window.katex) {
+        try { katex.render(latex, el, { throwOnError: false, displayMode: !!display }); }
+        catch (_) {}
+        return;
+      }
+      if (++el._katexRetry < 40) setTimeout(tick, 80);
+    };
+    setTimeout(tick, 80);
+  }
 }
 
 // =============================================================================
@@ -739,7 +755,19 @@ function render() {
     document.getElementById('ovG').innerHTML = prettyNumber(gVal);
     document.getElementById('ovGF').innerHTML = `⟨${fmt(gf.dx)}, ${fmt(gf.dy)}⟩`;
     document.getElementById('ovGG').innerHTML = `⟨${fmt(gg.dx)}, ${fmt(gg.dy)}⟩`;
-    document.getElementById('ovCos').innerHTML = prettyNumber(cosAngle);
+    // Decode cos θ into a plain-language status so students can read it
+    // without thinking in trigonometry. Show the raw number too, but make
+    // the YES/NOT YET state the dominant signal.
+    const absCos = Math.abs(cosAngle);
+    let alignLabel, alignColor;
+    if (!isFinite(cosAngle)) { alignLabel = '—'; alignColor = 'var(--soft)'; }
+    else if (absCos > 0.98)  { alignLabel = `YES (${prettyNumber(cosAngle)})`; alignColor = 'var(--gold)'; }
+    else if (absCos > 0.85)  { alignLabel = `almost (${prettyNumber(cosAngle)})`; alignColor = '#d6a85b'; }
+    else                     { alignLabel = `not yet (${prettyNumber(cosAngle)})`; alignColor = 'var(--soft)'; }
+    const ovCos = document.getElementById('ovCos');
+    ovCos.innerHTML = alignLabel;
+    ovCos.style.color = alignColor;
+    ovCos.style.fontWeight = absCos > 0.98 ? '700' : '500';
 
     const statusEl = document.getElementById('ovStatus');
     const lambdaEl = document.getElementById('ovLambda');

@@ -186,15 +186,15 @@
   </div>
 
   <footer>
-    <span class="lbl">u = <b id="lblU">0.00</b></span>
+    <span class="lbl" title="First parameter — moves the probe across the surface horizontally in its parameter space.">u <span style="opacity:0.6">(<span id="lblUrange">range</span>)</span> = <b id="lblU">0.00</b></span>
     <input type="range" id="sliderU" min="0" max="1000" value="400">
-    <span class="lbl">v = <b id="lblV">0.00</b></span>
+    <span class="lbl" title="Second parameter — moves the probe across the surface vertically in its parameter space.">v <span style="opacity:0.6">(<span id="lblVrange">range</span>)</span> = <b id="lblV">0.00</b></span>
     <input type="range" id="sliderV" min="0" max="1000" value="400">
     <span class="lbl">density = <b id="lblDensity">40</b></span>
     <input type="range" id="sliderDensity" min="8" max="80" value="40">
     <div class="play-controls">
       <button class="action" id="btnPlay">▶ play</button>
-      <button class="action ghost" id="btnPause">⏸ pause</button>
+      <button class="action ghost" id="btnPause" style="display:none;">⏸ pause</button>
       <button class="action ghost" id="btnPlayReset">↺ reset</button>
       <select class="speed-select" id="speedSel">
         <option value="10">slow</option>
@@ -798,6 +798,18 @@ function syncSliderLabels() {
   const v0 = vMin + probeNormV * (vMax - vMin);
   document.getElementById('lblU').textContent = u0.toFixed(3);
   document.getElementById('lblV').textContent = v0.toFixed(3);
+  // Display the parameter ranges next to the slider so students know what
+  // numbers their drag is actually producing (e.g. u runs 0 → 2π for a sphere).
+  const fmt = (x) => {
+    const piMult = x / Math.PI;
+    if (Math.abs(piMult - Math.round(piMult)) < 0.02 && Math.abs(x) > 0.01) {
+      const r = Math.round(piMult);
+      return (r === 1 ? 'π' : r === -1 ? '−π' : r + 'π');
+    }
+    return x.toFixed(2);
+  };
+  document.getElementById('lblUrange').textContent = `${fmt(uMin)} → ${fmt(uMax)}`;
+  document.getElementById('lblVrange').textContent = `${fmt(vMin)} → ${fmt(vMax)}`;
   document.getElementById('lblDensity').textContent = density;
 }
 
@@ -851,11 +863,15 @@ syncToggleButtons();
 // =============================================================================
 // PLAY / PAUSE / RESET CONTROLS
 // =============================================================================
+// Two-button toggle pattern (same as dot.html / cross.html): exactly one of
+// Play / Pause is visible at any moment. The previous "both visible, text
+// changes to ▶ playing…" pattern made it unclear which button stops the
+// animation.
 function syncPlayButtons() {
   const btnPlay  = document.getElementById('btnPlay');
   const btnPause = document.getElementById('btnPause');
-  btnPlay.textContent  = playing ? '▶ playing…' : '▶ play';
-  btnPause.classList.toggle('toggle-on', playing);
+  btnPlay.style.display  = playing ? 'none' : '';
+  btnPause.style.display = playing ? ''     : 'none';
 }
 
 document.getElementById('btnPlay').addEventListener('click', () => {
@@ -869,7 +885,7 @@ document.getElementById('btnPlay').addEventListener('click', () => {
 });
 
 document.getElementById('btnPause').addEventListener('click', () => {
-  playing = !playing;
+  playing = false;
   playLastTime = null;
   syncPlayButtons();
 });
