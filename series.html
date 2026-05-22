@@ -784,7 +784,11 @@ function buildTabA() {
   const addGoldTube = (pts) => {
     if (pts.length < 2) return;
     const curve = new THREE.CatmullRomCurve3(pts);
-    const geom = new THREE.TubeGeometry(curve, pts.length, 0.035, 6, false);
+    // radius 0.024 — thin enough to read as a curve rather than a ribbon, but
+    // still ~4–5× the rendered width of the polynomial Lines (which platforms
+    // pin to 1px regardless of linewidth), so the gold true curve stays the
+    // dominant element. Always on top via depthTest:false + renderOrder:10.
+    const geom = new THREE.TubeGeometry(curve, pts.length, 0.024, 6, false);
     const mat = new THREE.MeshBasicMaterial({ color: GOLD, depthTest: false });
     const mesh = new THREE.Mesh(geom, mat);
     mesh.renderOrder = 10;
@@ -890,7 +894,11 @@ function buildTabB() {
   const addGoldTubeB = (pts) => {
     if (pts.length < 2) return;
     const curve = new THREE.CatmullRomCurve3(pts);
-    const geom = new THREE.TubeGeometry(curve, pts.length, 0.035, 6, false);
+    // radius 0.024 — thin enough to read as a curve rather than a ribbon, but
+    // still ~4–5× the rendered width of the polynomial Lines (which platforms
+    // pin to 1px regardless of linewidth), so the gold true curve stays the
+    // dominant element. Always on top via depthTest:false + renderOrder:10.
+    const geom = new THREE.TubeGeometry(curve, pts.length, 0.024, 6, false);
     const mat = new THREE.MeshBasicMaterial({ color: GOLD, depthTest: false });
     const mesh = new THREE.Mesh(geom, mat);
     mesh.renderOrder = 10;
