@@ -229,7 +229,7 @@
       <span class="lbl">Trail <b id="lbl-trail">80</b></span>
       <input type="range" id="sl-trail" min="10" max="200" step="5" value="80">
     </div>
-    <button class="action" id="btn-playpause">⏸ pause</button>
+    <button class="action ghost" id="btn-playpause" title="Pause / resume the particle flow">⏸ pause flow</button>
     <button class="action ghost" id="btn-reset">↺ respawn all</button>
     <button class="action ghost" id="btn-arrows">hide arrows</button>
   </footer>
@@ -828,7 +828,11 @@ slTrail.addEventListener('input', () => {
 document.getElementById('btn-playpause').addEventListener('click', function () {
   playing = !playing;
   if (playing) lastTime = performance.now();
-  this.textContent = playing ? '⏸ pause' : '▶ play';
+  // Label always describes *what clicking will do next*. The "flow" suffix
+  // disambiguates this from preset-level animations.
+  this.textContent = playing ? '⏸ pause flow' : '▶ resume flow';
+  this.classList.toggle('action', !playing);  // brighten when paused (a CTA to resume)
+  this.classList.toggle('ghost', playing);
 });
 
 // Reset

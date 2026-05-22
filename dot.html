@@ -201,19 +201,37 @@
         &nbsp; |<b>b</b>| = <span id="ovBmag">2.29</span>
       </div>
       <div class="vec-row">
-        <span class="lbl">θ =</span> <span id="ovTheta">—</span>
+        <span class="lbl">angle θ =</span> <span id="ovTheta">—</span>
       </div>
       <hr class="divider">
+
+      <!-- The DOT PRODUCT is a single NUMBER (scalar). -->
+      <div class="section-label" style="color:var(--gold); font-size:11px; letter-spacing:0.04em; text-transform:uppercase; margin-bottom:2px;">dot product (a number)</div>
       <div class="vec-row" style="font-size:12px; color:var(--soft); margin-bottom:3px;">
         <span id="ovBreakdown">= (2.24)(2.29)cos(36.7°)</span>
       </div>
-      <div class="big-result pos" id="ovResult">a · b = 4.50</div>
+      <div class="big-result pos" id="ovResult"><b>a</b> · <b>b</b> = 4.50</div>
+
+      <hr class="divider">
+
+      <!-- The PROJECTION is a VECTOR — the rose line in the scene. Showing
+           its scalar length makes the connection a·b = |a| × projₐ(b)
+           visible and removes the user's confusion about "what is the rose
+           line?". -->
+      <div class="section-label" style="color:var(--rose); font-size:11px; letter-spacing:0.04em; text-transform:uppercase; margin-bottom:2px;">projection of <b>b</b> onto <b>a</b> (a vector — rose line)</div>
+      <div class="vec-row" style="font-size:12px; color:var(--soft); margin-bottom:3px;">
+        length = |<b>b</b>| cos θ = <span id="ovProjLen">—</span>
+      </div>
+      <div class="vec-row" style="font-size:12.5px;">
+        <span style="color:var(--soft);">link:</span> &nbsp; <b>a</b> · <b>b</b> &nbsp;=&nbsp; |<b>a</b>| × (projection length) &nbsp;=&nbsp; <span id="ovLink">—</span>
+      </div>
+
       <hr class="divider">
       <div class="caption" id="ovCaption">Generic case — the projection makes a triangle.</div>
       <div class="legend">
         <div><span class="swatch" style="background:var(--gold);height:3px;"></span>vector <b>a</b></div>
         <div><span class="swatch" style="background:var(--blue);height:3px;"></span>vector <b>b</b></div>
-        <div><span class="swatch" style="background:var(--rose);height:5px;border-radius:3px;"></span>projection of <b>b</b> onto <b>a</b></div>
+        <div><span class="swatch" style="background:var(--rose);height:5px;border-radius:3px;"></span>projection of <b>b</b> onto <b>a</b> (rose line)</div>
         <div><span class="swatch" style="background:var(--soft);height:1px;border-top:1px dashed var(--soft);background:none;width:10px;"></span>perpendicular drop from tip of <b>b</b></div>
         <div style="margin-top:2px; font-style:italic;">drag to rotate · scroll to zoom</div>
       </div>
@@ -221,17 +239,17 @@
   </div>
 
   <footer>
-    <!-- Row 1: a sliders -->
+    <!-- Row 1: a sliders (gold-tinted labels to match the gold arrow) -->
     <div class="slider-group">
-      <label>a<sub>x</sub> <span id="lblAx">2.00</span></label>
+      <label style="color:var(--gold);"><b>a</b><sub>x</sub> <span id="lblAx">2.00</span></label>
       <input type="range" id="sAx" min="-3" max="3" step="0.05" value="2">
     </div>
     <div class="slider-group">
-      <label>a<sub>y</sub> <span id="lblAy">1.00</span></label>
+      <label style="color:var(--gold);"><b>a</b><sub>y</sub> <span id="lblAy">1.00</span></label>
       <input type="range" id="sAy" min="-3" max="3" step="0.05" value="1">
     </div>
     <div class="slider-group">
-      <label>a<sub>z</sub> <span id="lblAz">0.00</span></label>
+      <label style="color:var(--gold);"><b>a</b><sub>z</sub> <span id="lblAz">0.00</span></label>
       <input type="range" id="sAz" min="-3" max="3" step="0.05" value="0">
     </div>
     <div class="footer-btn-col" style="grid-row:1/3;">
@@ -247,17 +265,17 @@
       </div>
       <button class="action ghost" id="btnReset">↺ reset view</button>
     </div>
-    <!-- Row 2: b sliders -->
+    <!-- Row 2: b sliders (blue-tinted labels to match the blue arrow) -->
     <div class="slider-group b-vec">
-      <label>b<sub>x</sub> <span id="lblBx">1.00</span></label>
+      <label style="color:var(--blue);"><b>b</b><sub>x</sub> <span id="lblBx">1.00</span></label>
       <input type="range" id="sBx" min="-3" max="3" step="0.05" value="1">
     </div>
     <div class="slider-group b-vec">
-      <label>b<sub>y</sub> <span id="lblBy">2.00</span></label>
+      <label style="color:var(--blue);"><b>b</b><sub>y</sub> <span id="lblBy">2.00</span></label>
       <input type="range" id="sBy" min="-3" max="3" step="0.05" value="2">
     </div>
     <div class="slider-group b-vec">
-      <label>b<sub>z</sub> <span id="lblBz">0.50</span></label>
+      <label style="color:var(--blue);"><b>b</b><sub>z</sub> <span id="lblBz">0.50</span></label>
       <input type="range" id="sBz" min="-3" max="3" step="0.05" value="0.5">
     </div>
   </footer>
@@ -578,10 +596,23 @@ function rebuild() {
   if (isNaN(theta) || la < 0.01 || lb < 0.01) {
     document.getElementById('ovTheta').textContent = '—';
     document.getElementById('ovBreakdown').textContent = '';
+    document.getElementById('ovProjLen').textContent = '—';
+    document.getElementById('ovLink').textContent = '—';
   } else {
     document.getElementById('ovTheta').textContent = theta.toFixed(1) + '°';
     document.getElementById('ovBreakdown').innerHTML =
-      `= (${la.toFixed(2)})(${lb.toFixed(2)})cos(${theta.toFixed(1)}°)`;
+      `= |<b>a</b>| × |<b>b</b>| × cos θ &nbsp;=&nbsp; (${la.toFixed(2)})(${lb.toFixed(2)})cos(${theta.toFixed(1)}°)`;
+
+    // Signed scalar projection of b onto a — this is the *length* of the rose
+    // line, with sign (negative when b points away from a). The dot product
+    // is just |a| times this number.
+    const projLen = lb * Math.cos(theta * Math.PI / 180);
+    const projEl = document.getElementById('ovProjLen');
+    projEl.innerHTML = (projLen >= 0 ? '+' : '') + projLen.toFixed(2);
+    projEl.style.color = projLen >= -0.005 ? 'var(--rose)' : '#ff5e5e';
+
+    document.getElementById('ovLink').innerHTML =
+      `${la.toFixed(2)} × ${(projLen >= 0 ? '' : '(')}${projLen.toFixed(2)}${projLen >= 0 ? '' : ')'} = <b>${prettyNum(dp)}</b>`;
   }
 
   const resEl = document.getElementById('ovResult');
@@ -793,9 +824,15 @@ function tick(now) {
     } else {
       const c = cross(va, vb);
       const lc = length(c);
+      // When a and b are (anti)parallel, pick ANY axis perpendicular to a.
+      // Old code checked `va[2] === 0 && va[0] === 0` which is the wrong
+      // pair — if a points purely along +z, that test misses it and the
+      // fallback [-va[1], va[0], 0] is (0, 0, 0), which normalize() turns
+      // into NaN. Right test: a's xy projection is zero (i.e. a is along z).
+      const aIsAlongZ = Math.abs(va[0]) < 1e-9 && Math.abs(va[1]) < 1e-9;
       rotAxis = lc < 1e-9
-        ? normalize(va[2] === 0 && va[0] === 0 ? [1,0,0] : [-va[1], va[0], 0])  // perpendicular to a in xy-ish plane
-        : normalize(c);                                                            // normal to a-b plane
+        ? normalize(aIsAlongZ ? [1, 0, 0] : [-va[1], va[0], 0])   // perpendicular to a
+        : normalize(c);                                            // normal to a-b plane
     }
 
     vb = rotateAround(vb, rotAxis, angularSpeed * dt);

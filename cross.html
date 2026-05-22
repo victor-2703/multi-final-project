@@ -75,7 +75,7 @@
     padding: 14px 18px;
     pointer-events: none;
     backdrop-filter: blur(6px);
-    max-width: 340px;
+    max-width: 380px;   /* widened so the KaTeX determinant matrix doesn't clip on the left at narrower viewports */
     z-index: 10;
   }
   .overlay h2 { margin: 0 0 6px; font-size: 16px; font-weight: normal; color: var(--ink); }
@@ -224,28 +224,30 @@
   </div>
 
   <footer>
+    <!-- a sliders — gold-tinted to match the gold arrow -->
     <div class="slider-group">
-      <label>a<sub>x</sub> = <b id="lblAx">1.50</b></label>
+      <label style="color:var(--gold);"><b>a</b><sub>x</sub> = <b id="lblAx">1.50</b></label>
       <input type="range" id="slAx" min="-2.5" max="2.5" step="0.05" value="1.5">
     </div>
     <div class="slider-group">
-      <label>a<sub>y</sub> = <b id="lblAy">0.80</b></label>
+      <label style="color:var(--gold);"><b>a</b><sub>y</sub> = <b id="lblAy">0.80</b></label>
       <input type="range" id="slAy" min="-2.5" max="2.5" step="0.05" value="0.8">
     </div>
     <div class="slider-group">
-      <label>a<sub>z</sub> = <b id="lblAz">0.30</b></label>
+      <label style="color:var(--gold);"><b>a</b><sub>z</sub> = <b id="lblAz">0.30</b></label>
       <input type="range" id="slAz" min="-2.5" max="2.5" step="0.05" value="0.3">
     </div>
+    <!-- b sliders — blue-tinted to match the blue arrow -->
     <div class="slider-group">
-      <label>b<sub>x</sub> = <b id="lblBx">0.50</b></label>
+      <label style="color:var(--blue);"><b>b</b><sub>x</sub> = <b id="lblBx">0.50</b></label>
       <input type="range" id="slBx" min="-2.5" max="2.5" step="0.05" value="0.5">
     </div>
     <div class="slider-group">
-      <label>b<sub>y</sub> = <b id="lblBy">1.50</b></label>
+      <label style="color:var(--blue);"><b>b</b><sub>y</sub> = <b id="lblBy">1.50</b></label>
       <input type="range" id="slBy" min="-2.5" max="2.5" step="0.05" value="1.5">
     </div>
     <div class="slider-group">
-      <label>b<sub>z</sub> = <b id="lblBz">1.20</b></label>
+      <label style="color:var(--blue);"><b>b</b><sub>z</sub> = <b id="lblBz">1.20</b></label>
       <input type="range" id="slBz" min="-2.5" max="2.5" step="0.05" value="1.2">
     </div>
     <div class="footer-btn-group">

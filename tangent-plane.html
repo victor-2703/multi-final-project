@@ -300,17 +300,17 @@
   </div>
 
   <footer>
-    <span class="lbl">a = <b id="lblA">0.00</b></span>
+    <span class="lbl" title="x-coordinate of where the tangent plane touches the surface.">probe x = <b id="lblA">0.00</b></span>
     <input type="range" id="sliderA" min="-2500" max="2500" value="0" step="5">
-    <span class="lbl">b = <b id="lblB">0.00</b></span>
+    <span class="lbl" title="y-coordinate of where the tangent plane touches the surface.">probe y = <b id="lblB">0.00</b></span>
     <input type="range" id="sliderB" min="-2500" max="2500" value="0" step="5">
-    <span class="lbl" title="Drag to grow or shrink the green ‘error tube’ — how big a region around the probe the plane has to approximate.">error radius ε = <b id="lblEps">0.10</b></span>
+    <span class="lbl" title="How big a region around the probe the plane has to approximate (Greek ε = epsilon).">error circle ε = <b id="lblEps">0.10</b></span>
     <input type="range" id="sliderEps" min="0" max="500" value="100" step="5">
     <span class="lbl"></span>
     <span></span>
     <div class="actions">
       <button class="action" id="btnPlay">▶ play</button>
-      <button class="action ghost" id="btnPause">⏸ pause</button>
+      <button class="action ghost" id="btnPause" style="display:none;">⏸ pause</button>
       <button class="action ghost" id="btnOrbitReset">↺ reset</button>
       <select class="speed-select" id="speedSel">
         <option value="10">slow</option>
@@ -762,7 +762,7 @@ let orbitLastMs   = null;     // performance.now() at last frame
 
 // Default probe positions per preset (mirrors the preset-click handler)
 const PRESET_DEFAULTS = {
-  bowl:   [1.0,  0.5],
+  bowl:   [0.0,  0.0],   // bowl bottom — tangent plane reads as horizontal
   sine:   [0.8, -0.4],
   saddle: [0.0,  0.0],
   cliff:  [0.2,  0.5],
@@ -772,7 +772,9 @@ const PRESET_DEFAULTS = {
 function orbitStop() {
   orbitPlaying = false;
   orbitLastMs  = null;
-  document.getElementById('btnPlay').classList.remove('toggle-active');
+  // Two-button toggle: Play visible while idle, Pause visible while running.
+  document.getElementById('btnPlay').style.display  = '';
+  document.getElementById('btnPause').style.display = 'none';
 }
 
 function setProbeFromOrbit(a, b) {
@@ -945,11 +947,14 @@ function frameCamera(zMin, zMax) {
   const cz = (zMin + zMax) / 2;
   controls.target.set(probeA, probeB, cz);
   if (!initialCamera) {
+    // Camera placed for a 3/4 oblique view so the surface reads as 3D
+    // (steeper top-down lost the bowl curvature; lower-angle made the
+    // surface look like spires from below). Slightly above + to the side.
     const reach = Math.max(2 * DOMAIN, zMax - zMin);
     camera.position.set(
-      probeA + reach * 0.8,
-      probeB - reach * 1.0,
-      cz + reach * 0.9
+      probeA + reach * 1.0,
+      probeB - reach * 1.3,
+      cz + reach * 0.95
     );
     initialCamera = true;
   }
@@ -1021,7 +1026,8 @@ document.getElementById('sliderEps').addEventListener('input', e => {
 document.getElementById('btnPlay').addEventListener('click', () => {
   orbitPlaying = true;
   orbitLastMs  = null;  // will be initialized on first tick
-  document.getElementById('btnPlay').classList.add('toggle-active');
+  document.getElementById('btnPlay').style.display  = 'none';
+  document.getElementById('btnPause').style.display = '';
 });
 
 document.getElementById('btnPause').addEventListener('click', () => {
@@ -1137,7 +1143,7 @@ document.querySelectorAll('.presets button').forEach(btn => {
     document.querySelectorAll('.presets button').forEach(b => b.classList.toggle('active', b === btn));
     document.getElementById('customForm').classList.toggle('shown', activeKey === 'custom');
     // Reset probe to a visually interesting position
-    if (activeKey === 'bowl')   { probeA =  1.0; probeB =  0.5; }
+    if (activeKey === 'bowl')   { probeA =  0.0; probeB =  0.0; }   // bowl bottom — tangent plane reads flat
     if (activeKey === 'sine')   { probeA =  0.8; probeB = -0.4; }
     if (activeKey === 'saddle') { probeA =  0.0; probeB =  0.0; }
     if (activeKey === 'cliff')  { probeA =  0.2; probeB =  0.5; }
@@ -1249,8 +1255,12 @@ function applyCustom() {
 // BOOT
 // =============================================================================
 // Set initial interesting probe position for the bowl preset
-probeA = 1.0;
-probeB = 0.5;
+// Default the probe to (0, 0) — for the "bowl" preset that lands at the
+// minimum, so the tangent plane reads as perfectly horizontal under the
+// bowl on first load. The previous default of (1, 0.5) put the plane near
+// the rim, which made the bowl look more like a saddle.
+probeA = 0.0;
+probeB = 0.0;
 document.getElementById('sliderA').value = Math.round(probeA * 1000);
 document.getElementById('sliderB').value = Math.round(probeB * 1000);
 document.getElementById('lblA').textContent = probeA.toFixed(2);
