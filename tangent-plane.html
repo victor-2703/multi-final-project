@@ -667,7 +667,13 @@ function buildErrorTube(f, a, b, eps) {
   // We build a scattered point cloud: for every grid point near the probe
   // where |surface - plane| < eps, draw a thin vertical line segment between
   // the plane and surface.
-  const EPOINTS = 40;
+  //
+  // During orbit play we drop to a coarser 21×21 grid (4× fewer samples,
+  // 4× fewer Vector3 allocations) — the probe is sweeping continuously and
+  // the tube is in motion, so the fine 41×41 detail isn't readable anyway.
+  // When the orbit stops or the user drags a slider, we go back to full
+  // resolution so studying the tube still feels crisp.
+  const EPOINTS = orbitPlaying ? 20 : 40;
   const halfW = 2.2;
   const pts = [];
   const fab = f(a, b);
